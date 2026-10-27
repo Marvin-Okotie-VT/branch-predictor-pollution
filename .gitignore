@@ -1,0 +1,44 @@
+# Build outputs, adapted from the course Chipyard fork's .gitignore.
+# To commit a file that matches a pattern below on purpose: git add -f <file>
+
+# Chipyard / Verilator / VCS simulation outputs
+generated-src/
+output/
+simulator-*
+*.vcd
+*.vpd
+*.fst
+*.fsdb
+*.log
+*.stamp
+target/
+*.jar
+
+# C / RISC-V build artifacts (.riscv binaries are NOT ignored)
+*.o
+*.a
+*.d
+*.dump
+
+# Scala / sbt tooling
+.bsp/
+.bloop/
+.metals/
+project/project/
+project/metals.sbt
+.sbt
+.ivy2
+.classpath_cache/
+.conda-env/
+env.sh
+
+# Editor / OS
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.#*
+\#*#
+.DS_Store
+tags
