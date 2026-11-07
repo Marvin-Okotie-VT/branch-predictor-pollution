@@ -5,7 +5,10 @@ Briefly describe the project goals.
 State your timeline for the project development. What do you aim to achieve at each of the project milestones?
 
 ## Project Status
-How far along the project are you? What is left to be completed?
+Nov 6 - initialized repo and set up wireframe for the project 
+Nov 7 - created BPBaseline Config and verified building with Verilator 
+        created small test for counting branch mispredictions 
+        added check-baseline-verilog to keep track of changes to baseline hardware
 
 ## Challenges in development
 Have you encountered any problems developing or testing your design?
@@ -15,7 +18,9 @@ Have you come across any new technical components that you found interesting?
 Have you had to adapt your project plan due to issues in development or the scope of the project?
 
 ## Contributions
-List each team member and what they worked on since the last milestone.
+Ahmed - 
+Marvin - 
+Salvador - Created BPBaseline configuration and mispredtion test counter 
 
 ## AI Disclosure
 Refer to the syllabus for the class AI policy.

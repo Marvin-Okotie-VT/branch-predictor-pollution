@@ -1,27 +1,83 @@
 #!/usr/bin/env bash
 # check-baseline-verilog.sh
-# Workstream A (build and baseline)    Owner: ________
-# Project background: README.md, "Project context". Read that first.
-#
-# WHAT THIS SCRIPT IS
-#   A regression check: it proves our RTL changes add no hardware when every design is switched off.
-#
-# WHY IT MATTERS
-#   Make sure none of the three design changes leaks into the baseline
-#
-# MUST PROVIDE
-#   - `scripts/check-baseline-verilog.sh --record`: builds BPBaselineConfig and saves a fingerprint
-#     of its generated Verilog to a file committed in scripts/.
-#   - `scripts/check-baseline-verilog.sh`: rebuilds and compares. Exit 0 if identical, nonzero if not.
-#   Everyone runs this before opening a merge request.
-#
-# DONE WHEN
-#   - Recorded on the baseline-src code, and passes on an unchanged rebuild.
-#   - Still passes after Workstream B adds its parameters (they default to off).
-#   - Fails if you deliberately change baseline behavior (try it once, then revert).
-#
-# POINTERS
-#   - Chipyard writes each config's Verilog under its sims/verilator/generated-src folder.
-#   - Two builds of identical code can differ in timestamps or paths; make sure the fingerprint ignores that.
-echo "check-baseline-verilog.sh: not implemented yet" >&2
-exit 1
+# Record with --record once on the baseline design, then run without arguments
+# to compare the current generated hardware against that committed fingerprint.
+set -euo pipefail
+
+usage() {
+  echo "Usage: $0 [--record]" >&2
+  echo "Set CHIPYARD to the course Chipyard checkout before running." >&2
+}
+
+if (($# > 1)) || { (($# == 1)) && [[ "$1" != "--record" ]]; }; then
+  usage
+  exit 2
+fi
+
+record=0
+if (($# == 1)); then
+  record=1
+fi
+
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+chipyard="${CHIPYARD:-}"
+if [[ -z "$chipyard" || ! -d "$chipyard" ]]; then
+  echo "error: set CHIPYARD to your Chipyard checkout" >&2
+  exit 1
+fi
+
+if [[ ! -f "$chipyard/env.sh" || ! -d "$chipyard/sims/verilator" ]]; then
+  echo "error: CHIPYARD does not look like a Chipyard checkout: $chipyard" >&2
+  exit 1
+fi
+
+# Chipyard's env.sh activates its Conda environment. Initialize Conda first
+# when invoked from a shell that has the conda executable but not its hook.
+if ! declare -F conda >/dev/null && command -v conda >/dev/null 2>&1; then
+  conda_base="$(conda info --base)"
+  if [[ -f "$conda_base/etc/profile.d/conda.sh" ]]; then
+    source "$conda_base/etc/profile.d/conda.sh"
+  fi
+fi
+set +u
+source "$chipyard/env.sh"
+set -u
+
+make -C "$chipyard/sims/verilator" CONFIG=BPBaselineConfig
+
+generated="$chipyard/sims/verilator/generated-src/chipyard.harness.TestHarness.BPBaselineConfig"
+if [[ ! -d "$generated" ]]; then
+  echo "error: expected generated Verilog directory was not created: $generated" >&2
+  exit 1
+fi
+
+fingerprint="$repo/scripts/baseline-verilog.sha256"
+temporary="$(mktemp)"
+trap 'rm -f "$temporary"' EXIT
+
+(
+  cd "$generated"
+  find . -type f \( -name '*.v' -o -name '*.sv' \) -print0 \
+    | LC_ALL=C sort -z \
+    | xargs -0 -r sha256sum
+) > "$temporary"
+
+if [[ ! -s "$temporary" ]]; then
+  echo "error: no generated Verilog/SystemVerilog files found under $generated" >&2
+  exit 1
+fi
+
+if ((record)); then
+  cp "$temporary" "$fingerprint"
+  echo "Recorded $(wc -l < "$fingerprint") generated HDL files in ${fingerprint#"$repo"/}"
+elif [[ ! -f "$fingerprint" ]]; then
+  echo "error: no baseline fingerprint found at ${fingerprint#"$repo"/}" >&2
+  echo "       establish it from the baseline design with: $0 --record" >&2
+  exit 1
+elif diff -u "$fingerprint" "$temporary"; then
+  echo "Baseline Verilog matches ${fingerprint#"$repo"/} ($(wc -l < "$temporary") files)"
+else
+  echo "error: generated baseline Verilog differs from ${fingerprint#"$repo"/}" >&2
+  echo "       inspect the diff above; use --record only to intentionally replace the baseline" >&2
+  exit 1
+fi

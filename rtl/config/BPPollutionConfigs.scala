@@ -24,3 +24,10 @@
 //   - Check whether ECE5504RocketConfig already enables counters before adding them.
 //   - rocket-chip's own config fragments show how a config changes a core parameter.
 package chipyard
+
+import org.chipsalliance.cde.config.Config
+
+
+// leverage ECE5504RocketConfig , to compile run make -C "$HOME/rocket/chipyard/sims/verilator" CONFIG=BPBaselineConfig
+class BPBaselineConfig extends Config(
+  new ECE5504RocketConfig)

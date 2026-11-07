@@ -42,3 +42,35 @@ cd ahmed-marvin-salvador && scripts/link.sh
 
 `link.sh` makes your Chipyard compile the repo's copies of our files (it replaces Chipyard's copies with links to ours). Rerun it after pulling a new file into `rtl/` or resetting Chipyard. After every pull or branch switch, rebuild the simulator before running it: a simulator only contains the code as it was when it was built.
 
+## Branch-misprediction counter smoke test
+
+From the project repository root, load the Chipyard environment, compile the small test, and run it on the baseline simulator:
+
+```
+source "$(conda info --base)/etc/profile.d/conda.sh"
+source "$CHIPYARD/env.sh"
+mkdir -p sw/build
+riscv64-unknown-elf-gcc -O2 -Wall -Wextra -march=rv64imafdc -mabi=lp64d \
+  -static -specs=htif_nano.specs sw/counter-smoke.c -o sw/build/counter-smoke.riscv
+make -C "$CHIPYARD/sims/verilator" CONFIG=BPBaselineConfig \
+  BINARY="$PWD/sw/build/counter-smoke.riscv" run-binary-fast
+```
+
+The test configures `mhpmcounter3` for Rocket's branch-misprediction event, runs 2,048 data-dependent conditional branches, and prints the counter. The reported count should be nonzero; its exact value can vary with predictor state.
+
+## Baseline Verilog regression check
+
+Set `CHIPYARD` to the course repo . Record the reference fingerprint once from the baseline design:
+
+```
+export CHIPYARD="$HOME/rocket/chipyard"
+scripts/check-baseline-verilog.sh --record
+```
+
+Commit `scripts/baseline-verilog.sha256` with the project changes. For later checks, run the script without arguments:
+
+```ls -
+scripts/check-baseline-verilog.sh
+```
+
+The script builds `BPBaselineConfig` if needed and compares the paths and SHA-256 hashes of its generated Verilog/SystemVerilog files with the committed fingerprint. A mismatch exits nonzero and prints the differing files. Investigate mismatches; do not use `--record` to silence an unexplained difference. Re-record only when intentionally establishing a new baseline.
