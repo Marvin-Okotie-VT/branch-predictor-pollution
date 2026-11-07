@@ -42,4 +42,3 @@ cd ahmed-marvin-salvador && scripts/link.sh
 
 `link.sh` makes your Chipyard compile the repo's copies of our files (it replaces Chipyard's copies with links to ours). Rerun it after pulling a new file into `rtl/` or resetting Chipyard. After every pull or branch switch, rebuild the simulator before running it: a simulator only contains the code as it was when it was built.
 
-**Order:** A's `BPBaselineConfig` first, since C needs the counters. B and C then work in parallel and meet at the end: B's signal is checked using C's interrupted benchmark.
