@@ -42,3 +42,13 @@ env.sh
 \#*#
 .DS_Store
 tags
+
+# --- project build outputs ---
+sw/build/
+*.riscv
+*.out
+*.log
+*.vcd
+*.fst
+raw/
+__pycache__/
