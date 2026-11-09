@@ -20,4 +20,13 @@
 // DONE WHEN
 //   - Baseline builds and scripts/check-baseline-verilog.sh still passes (switches off = no hardware).
 //
-// package freechips.rocketchip.rocket
+package freechips.rocketchip.rocket
+
+case class IntBPParams(
+    suppressTraining: Boolean = false,
+    preserveHistRAS: Boolean = false,
+    handlerBTB: Option[BTBParams] = None
+) {
+    def enabled: Boolean =
+        suppressTraining || preserveHistRAS || handlerBTB.isDefined
+}

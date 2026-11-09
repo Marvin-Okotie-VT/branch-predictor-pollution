@@ -50,7 +50,8 @@ case class RocketCoreParams(
   fpu: Option[FPUParams] = Some(FPUParams()),
   debugROB: Boolean = false, // if enabled, uses a C++ debug ROB to generate trace-with-wdata
   haveCease: Boolean = true, // non-standard CEASE instruction
-  haveSimTimeout: Boolean = true // add plusarg for simulation timeout
+  haveSimTimeout: Boolean = true, // add plusarg for simulation timeout
+  intBP: IntBPParams = IntBPParams() // Configures interrupt predictor design; All disabled by default
 ) extends CoreParams {
   val lgPauseCycles = 5
   val haveFSDirty = false
@@ -857,6 +858,25 @@ class Rocket(tile: RocketTile)(implicit p: Parameters) extends CoreModule()(p)
     io.traceStall
   ctrl_killd := !ibuf.io.inst(0).valid || ibuf.io.inst(0).bits.replay || take_pc_mem_wb || ctrl_stalld || csr.io.interrupt
 
+  // Track non-nested interrupt handlers for predictor experiments
+  if (rocketParams.intBP.enabled)
+  {
+    val handlerActive = RegInit(false.B) // hardwware register initialized to false on reset
+
+    val interruptTaken = wb_xcpt && wb_cause(xLen - 1) // accepted interrupt has high bit set
+
+    val mretCommitted =                                // require an accepted MRET, not ECALL, EBREAK, or another return
+      wb_valid && csr.io.eret &&
+        (wb_reg_inst === "h30200073".U) // hexadecimal encoding of MRET
+
+    when (interruptTaken) {                           // Conditional hardware updates
+      handlerActive := true.B // assign true
+    } .elsewhen (mretCommitted) {
+      handlerActive := false.B // assign false
+    }
+
+    io.imem.handlerActive.get := handlerActive
+  }
   io.imem.req.valid := take_pc
   io.imem.req.bits.speculative := !take_pc_wb
   io.imem.req.bits.pc :=

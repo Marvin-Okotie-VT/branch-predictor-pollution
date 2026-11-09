@@ -59,6 +59,11 @@ class FrontendIO(implicit p: Parameters) extends CoreBundle()(p) {
   val npc = Input(UInt(vaddrBitsExtended.W))
   val perf = Input(new FrontendPerfEvents())
   val progress = Output(Bool())
+  val handlerActive =
+    if (tileParams.core.asInstanceOf[RocketCoreParams].intBP.enabled)
+      Some(Output(Bool()))
+    else
+      None
 }
 
 class Frontend(val icacheParams: ICacheParams, tileId: Int)(implicit p: Parameters) extends LazyModule {
