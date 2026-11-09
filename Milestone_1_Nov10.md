@@ -9,6 +9,9 @@ Nov 6 - initialized repo and set up wireframe for the project
 Nov 7 - created BPBaseline Config and verified building with Verilator 
         created small test for counting branch mispredictions 
         added check-baseline-verilog to keep track of changes to baseline hardware
+Nov 8 - Added interrupt predictor configuration parameters and handler-active signal scaffolding
+        All settings disabled by default. Succesffuly rebuilt. Enabled configuration and baseline verilog
+        comparison needs to be checked. 
 
 ## Challenges in development
 Have you encountered any problems developing or testing your design?
