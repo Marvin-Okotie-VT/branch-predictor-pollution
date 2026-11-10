@@ -1,29 +1,24 @@
-// harness.h / harness.c
-// software harness    Owner: ________
-// Project background: README.md, "Project context". Read that first.
-//
-// WHAT THIS IS
-//   The bare-metal code used by all benchmarks. It makes a periodic timer interrupt fire while the
-//   benchmark runs, handles each interrupt, and measures what happened.
-//
-// WHY IT MATTERS
-//   The handler running in the middle of the benchmark is what pollutes the branch predictor. 
-//   Every design runs these same binaries, so any difference in results has to come from the hardware.
-//
-// MUST PROVIDE
-//   - A periodic machine-timer interrupt at a period set at compile time, in core cycles.
-//     Period 0 means no interrupts (the reference run).
-//   - A handler that does a fixed amount of work, then schedules the next interrupt.
-//     Two variants chosen at compile time: trivial (just reschedule) and heavy (see handlers.c).
-//   - Measurements for the measured region of the benchmark, split into the main program and the
-//     handler: cycles, branch mispredictions, target mispredictions, and the number of interrupts.
-//   - One line of output per run, in this form, so a script can parse it later:
-//       RESULT bench=<name> interval=<cycles> handler=<trivial|heavy|none> cycles=<n> bmiss=<n>
-//              tmiss=<n> irqs=<n> h_cycles=<n> h_bmiss=<n> h_tmiss=<n> check=<pass|fail>
-//     (one line; add fields if useful, but don't rename these)
-//
-// DONE WHEN
-//   - qsort with the trivial handler prints a RESULT line with a plausible interrupt count
-//     (about cycles / interval).
-//   - The counters behave: a loop whose branch always goes the same way shows almost no
-//     mispredictions, and a loop branching on random data shows many.
+// harness.h: timer-interrupt harness shared by every benchmark.
+#ifndef HARNESS_H
+#define HARNESS_H
+
+#include <stdint.h>
+#include "encoding.h"
+
+// CLINT machine timer, hart 0 (CLINT_BASE comes from encoding.h and matches the generated .dts)
+#define MTIMECMP0 (*(volatile uint64_t *)((uintptr_t)CLINT_BASE + 0x4000))
+#define MTIME     (*(volatile uint64_t *)((uintptr_t)CLINT_BASE + 0xBFF8))
+
+#define CYCLES_PER_TICK 500        // measured by calibrate.c on ECE5504RocketConfig
+
+// Interrupt period in mtime ticks; 0 = no interrupts. Set at build time with -DINTERVAL_TICKS=<n>.
+#ifndef INTERVAL_TICKS
+#define INTERVAL_TICKS 0
+#endif
+
+extern volatile uint64_t irq_count;
+
+void timer_start(void);
+void timer_stop(void);
+
+#endif
