@@ -13,6 +13,8 @@
 #include "util.h"
 #include <string.h>
 #include <assert.h>
+#include <stdio.h>
+#include "harness.h"
 
 // The INSERTION_THRESHOLD is the size of the subarray when the
 // algorithm switches to using an insertion sort instead of
@@ -145,8 +147,12 @@ int main( int argc, char* argv[] )
 
   // Do the sort
   setStats(1);
+  timer_start();  //sort with the timer interrupt running
   sort( DATA_SIZE, input_data );
+  timer_stop();
   setStats(0);
+
+  printf("interval_ticks=%lu irqs=%lu\n", (unsigned long)INTERVAL_TICKS, (unsigned long)irq_count);
 
   // Check the results
   return verify( DATA_SIZE, input_data, verify_data );
