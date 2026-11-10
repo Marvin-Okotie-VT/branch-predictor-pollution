@@ -33,11 +33,12 @@ Our first qsort runs showed the cycle cost per interrupt falling as interrupts b
 
 ## Changes to project plan
 Have you had to adapt your project plan due to issues in development or the scope of the project?
+- Not at this point.
 
 ## Contributions
-Ahmed - 
-Marvin - Set up the repo structure, link.sh, and README, and split the shared foundation into workstreams. Initial software harness: riscv-tests framework and Makefile, timer calibration, the timer interrupt harness and its test, and qsort running under periodic interrupts.
-Salvador - Created BPBaseline configuration and mispredtion test counter 
+- Ahmed:  Added the interrupt predictor parameters and handler-active signal scaffolding (all disabled by default), and the enabled configurations for interrupt predictor tracking (WithIntBP and BPTrackingCheckConfig)
+- Marvin: Set up the repo structure and split the shared foundation into workstreams. Created the initial software harness consisting of riscv-tests framework and Makefile, timer calibration, the timer interrupt harness and its test, and qsort running under periodic interrupts.
+- Salvador: Created BPBaseline configuration and mispredtion test counter 
 
 ## AI Disclosure
 What parts of the project have you used AI for?
