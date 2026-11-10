@@ -12,6 +12,9 @@ Nov 7 - created BPBaseline Config and verified building with Verilator
 Nov 8 - Added interrupt predictor configuration parameters and handler-active signal scaffolding
         All settings disabled by default. Succesffuly rebuilt. Enabled configuration and baseline verilog
         comparison needs to be checked. 
+Nov 9 - Confirmed that baseline hardware remains unchanged when all switches are off
+        Created WithIntBP which applies settings to Rocket core while maintaing other parameters
+        Created BPTrackingCheckConfig which enables yesterdays handler-active signal scaffolding
 
 ## Challenges in development
 Have you encountered any problems developing or testing your design?

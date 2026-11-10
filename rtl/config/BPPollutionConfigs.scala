@@ -26,8 +26,37 @@
 package chipyard
 
 import org.chipsalliance.cde.config.Config
-
+import freechips.rocketchip.rocket._
+import freechips.rocketchip.subsystem._  // Import subsystem configuration keys, including TilesLocated and InSubsystem
 
 // leverage ECE5504RocketConfig , to compile run make -C "$HOME/rocket/chipyard/sims/verilator" CONFIG=BPBaselineConfig
 class BPBaselineConfig extends Config(
   new ECE5504RocketConfig)
+
+// Apply interrupt predictor settings to Rocket Tiles in the subsystem
+class WithIntBP(settings: IntBPParams) extends Config((site, here, up) => {
+  // Override the list of tiles located in the main subsystem
+  case TilesLocated(InSubsystem) =>
+    // read the tile list supplied by configurations.
+    // map produces a new list by processing each tile attachment
+    up(TilesLocated(InSubsystem), site).map {
+      // Mstch a rocket tile attachment and name it 'tile'
+      case tile: RocketTileAttachParams =>
+        // Copy the attachment, replacing its tile parameters
+        tile.copy(tileParams = tile.tileParams.copy(
+          // Copy the core parameters, replacing only intBP.
+          core = tile.tileParams.core.copy(intBP = settings)
+        ))
+
+      // Any non-Rocket tile attachments stays the same.
+      case other => other
+    }
+})
+
+
+// Infrastrucutre build check; training suppression is not implemented yet
+class BPTrackingCheckConfig extends Config(
+  // Set suppresTraining=true. The other IntBPParams parameters use the default values.
+  new WithIntBP(IntBPParams(suppressTraining = true)) ++
+  // Supply existing baseline configuration
+  new BPBaselineConfig)
