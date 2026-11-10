@@ -5,3 +5,4 @@
 - Verilator: Verilator 5.020 2024-01-01 rev conda-forge build 0
 - RISC-V GCC: riscv64-unknown-elf-gcc (g2ee5e430018) 12.2.0
 - Benchmarks: course homework programs (sw/benchmarks)
+- riscv-tests: commit a6ab6ae6008ffc2ea907ea9f6d2b8379583e7d56 (sw/common from benchmarks/common and env/encoding.h; sw/benchmarks from benchmarks/)
