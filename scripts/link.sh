@@ -4,8 +4,10 @@
 #   scripts/link.sh [chipyard_dir]          link   (default dir: $CHIPYARD)
 #   scripts/link.sh --undo [chipyard_dir]   remove links and restore the pristine files
 #
+# Links every rtl/rocket/*.scala into rocket-chip's rocket/ folder and every
+# rtl/config/*.scala into Chipyard's config/ folder, so new files are picked up automatically.
 # Safe to rerun. Rerun after cloning and after pulling a new file into rtl/
-# AI Assistance: Generated/refactored with assistance from Claude 
+# AI Assistance: Generated/refactored with assistance from Claude
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -34,13 +36,11 @@ if (( ! UNDO )); then
 fi
 
 # repo file | file Chipyard compiles
-MAP=(
-  "rtl/rocket/BTB.scala|$RC/BTB.scala"
-  "rtl/rocket/Frontend.scala|$RC/Frontend.scala"
-  "rtl/rocket/RocketCore.scala|$RC/RocketCore.scala"
-  "rtl/rocket/InterruptBP.scala|$RC/InterruptBP.scala"
-  "rtl/config/BPPollutionConfigs.scala|$CFG/BPPollutionConfigs.scala"
-)
+shopt -s nullglob
+MAP=()
+for f in "$REPO"/rtl/rocket/*.scala; do MAP+=("rtl/rocket/${f##*/}|$RC/${f##*/}"); done
+for f in "$REPO"/rtl/config/*.scala; do MAP+=("rtl/config/${f##*/}|$CFG/${f##*/}"); done
+shopt -u nullglob
 
 for entry in "${MAP[@]}"; do
   src="$REPO/${entry%%|*}"
@@ -62,11 +62,6 @@ for entry in "${MAP[@]}"; do
         echo "removed  $name"
       fi
     fi
-    continue
-  fi
-
-  if [[ ! -f "$src" ]]; then
-    echo "skip     $name (not in repo yet)"
     continue
   fi
 

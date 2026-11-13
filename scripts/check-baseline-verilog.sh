@@ -59,7 +59,14 @@ trap 'rm -f "$temporary"' EXIT
   cd "$generated"
   find . -type f \( -name '*.v' -o -name '*.sv' \) -print0 \
     | LC_ALL=C sort -z \
-    | xargs -0 -r sha256sum
+    | while IFS= read -r -d '' f; do
+        # Drop Chisel source-location comments (// @[path:line:col]) and normalize Scala file
+        # references in assertion messages. Both contain the builder's absolute path and line
+        # numbers, which change without any hardware change.
+        h="$(sed -E -e 's#[[:space:]]*// @\[[^]]*\]##' \
+                    -e 's#[A-Za-z0-9_./-]*\.scala(:[0-9]+)*#<src>#g' "$f" | sha256sum | cut -d' ' -f1)"
+        printf '%s  %s\n' "$h" "$f"
+      done
 ) > "$temporary"
 
 if [[ ! -s "$temporary" ]]; then
