@@ -229,6 +229,8 @@ class Rocket(tile: RocketTile)(implicit p: Parameters) extends CoreModule()(p)
 
   val ex_reg_xcpt_interrupt  = Reg(Bool())
   val ex_reg_valid           = Reg(Bool())
+  val ex_reg_handlerActive =
+    if (rocketParams.intBP.suppressTraining) Some(RegInit(false.B)) else None
   val ex_reg_rvc             = Reg(Bool())
   val ex_reg_btb_resp        = Reg(new BTBResp)
   val ex_reg_xcpt            = Reg(Bool())
@@ -245,6 +247,8 @@ class Rocket(tile: RocketTile)(implicit p: Parameters) extends CoreModule()(p)
 
   val mem_reg_xcpt_interrupt  = Reg(Bool())
   val mem_reg_valid           = Reg(Bool())
+  val mem_reg_handlerActive =
+    if (rocketParams.intBP.suppressTraining) Some(RegInit(false.B)) else None
   val mem_reg_rvc             = Reg(Bool())
   val mem_reg_btb_resp        = Reg(new BTBResp)
   val mem_reg_xcpt            = Reg(Bool())
@@ -447,6 +451,7 @@ class Rocket(tile: RocketTile)(implicit p: Parameters) extends CoreModule()(p)
   ex_reg_xcpt_interrupt := !take_pc && ibuf.io.inst(0).valid && csr.io.interrupt
 
   when (!ctrl_killd) {
+    ex_reg_handlerActive.foreach(_ := io.imem.handlerActive.get)
     ex_ctrl := id_ctrl
     ex_reg_rvc := ibuf.io.inst(0).bits.rvc
     ex_ctrl.csr := id_csr
@@ -556,6 +561,7 @@ class Rocket(tile: RocketTile)(implicit p: Parameters) extends CoreModule()(p)
     mem_reg_sfence := false.B
   }.elsewhen (ex_pc_valid) {
     mem_ctrl := ex_ctrl
+    mem_reg_handlerActive.foreach(_ := ex_reg_handlerActive.get)
     mem_reg_rvc := ex_reg_rvc
     mem_reg_load := ex_ctrl.mem && isRead(ex_ctrl.mem_cmd)
     mem_reg_store := ex_ctrl.mem && isWrite(ex_ctrl.mem_cmd)
@@ -869,13 +875,10 @@ class Rocket(tile: RocketTile)(implicit p: Parameters) extends CoreModule()(p)
       wb_valid && csr.io.eret &&
         (wb_reg_inst === "h30200073".U) // hexadecimal encoding of MRET
 
-    when (interruptTaken) {                           // Conditional hardware updates
-      handlerActive := true.B // assign true
-    } .elsewhen (mretCommitted) {
-      handlerActive := false.B // assign false
-    }
-
-    io.imem.handlerActive.get := handlerActive
+    val handlerActiveNext =
+      Mux(interruptTaken, true.B, Mux(mretCommitted, false.B, handlerActive))
+    handlerActive := handlerActiveNext
+    io.imem.handlerActive.get := handlerActiveNext
   }
   io.imem.req.valid := take_pc
   io.imem.req.bits.speculative := !take_pc_wb
@@ -911,10 +914,16 @@ class Rocket(tile: RocketTile)(implicit p: Parameters) extends CoreModule()(p)
   io.imem.btb_update.bits.br_pc := (if (usingCompressed) mem_reg_pc + Mux(mem_reg_rvc, 0.U, 2.U) else mem_reg_pc)
   io.imem.btb_update.bits.pc := ~(~io.imem.btb_update.bits.br_pc | (coreInstBytes*fetchWidth-1).U)
   io.imem.btb_update.bits.prediction := mem_reg_btb_resp
+  if (rocketParams.intBP.suppressTraining) {
+    io.imem.btb_update.bits.train.get := !mem_reg_handlerActive.get
+  }
   io.imem.btb_update.bits.taken := DontCare
 
   io.imem.bht_update.valid := mem_reg_valid && !take_pc_wb
   io.imem.bht_update.bits.pc := io.imem.btb_update.bits.pc
+  if (rocketParams.intBP.suppressTraining) {
+    io.imem.bht_update.bits.train.get := !mem_reg_handlerActive.get
+  }
   io.imem.bht_update.bits.taken := mem_br_taken
   io.imem.bht_update.bits.mispredict := mem_wrong_npc
   io.imem.bht_update.bits.branch := mem_ctrl.branch

@@ -142,6 +142,9 @@ class BTBUpdate(implicit p: Parameters) extends BtbBundle()(p) {
   val prediction = new BTBResp
   val pc = UInt(vaddrBits.W)
   val target = UInt(vaddrBits.W)
+  val train =
+    if (tileParams.core.asInstanceOf[RocketCoreParams].intBP.suppressTraining) Some(Bool())
+    else None
   val taken = Bool()
   val isValid = Bool()
   val br_pc = UInt(vaddrBits.W)
@@ -153,6 +156,9 @@ class BTBUpdate(implicit p: Parameters) extends BtbBundle()(p) {
 class BHTUpdate(implicit p: Parameters) extends BtbBundle()(p) {
   val prediction = new BHTResp
   val pc = UInt(vaddrBits.W)
+  val train =
+    if (tileParams.core.asInstanceOf[RocketCoreParams].intBP.suppressTraining) Some(Bool())
+    else None
   val branch = Bool()
   val taken = Bool()
   val mispredict = Bool()
@@ -219,7 +225,16 @@ class BTB(implicit p: Parameters) extends BtbModule {
     idxs.map(_ === idx).asUInt & isValid
   }
 
+  val suppressTraining = tileParams.core.asInstanceOf[RocketCoreParams].intBP.suppressTraining
   val r_btb_update = Pipe(io.btb_update)
+  val btbUpdateValid =
+    if (suppressTraining) r_btb_update.valid && r_btb_update.bits.train.get
+    else r_btb_update.valid
+  if (suppressTraining) {
+    when (r_btb_update.valid && !r_btb_update.bits.train.get) {
+      printf(p"BP_D1_UPDATE kind=BTB outcome=blocked owner=handler pc=0x${Hexadecimal(r_btb_update.bits.pc)}\n")
+    }
+  }
   val update_target = io.req.bits.addr
 
   val pageHit = pageMatch(io.req.bits.addr)
@@ -247,7 +262,7 @@ class BTB(implicit p: Parameters) extends BtbModule {
   val tgtPageUpdate = OHToUInt(pageHit | Mux(usePageHit, 0.U, tgtPageRepl))
   val tgtPageReplEn = Mux(doTgtPageRepl, tgtPageRepl, 0.U)
 
-  when (r_btb_update.valid && (doIdxPageRepl || doTgtPageRepl)) {
+  when (btbUpdateValid && (doIdxPageRepl || doTgtPageRepl)) {
     val both = doIdxPageRepl && doTgtPageRepl
     val next = nextPageRepl + Mux[UInt](both, 2.U, 1.U)
     nextPageRepl := Mux(next >= nPages.U, next(0), next)
@@ -256,11 +271,18 @@ class BTB(implicit p: Parameters) extends BtbModule {
   val repl = new PseudoLRU(entries)
   val waddr = Mux(updateHit, updateHitAddr, repl.way)
   val r_resp = Pipe(io.resp)
-  when (r_resp.valid && r_resp.bits.taken || r_btb_update.valid) {
-    repl.access(Mux(r_btb_update.valid, waddr, r_resp.bits.entry))
+  when (r_resp.valid && r_resp.bits.taken || btbUpdateValid) {
+    repl.access(Mux(btbUpdateValid, waddr, r_resp.bits.entry))
   }
 
-  when (r_btb_update.valid) {
+  when (btbUpdateValid) {
+    if (suppressTraining) {
+      when (r_btb_update.bits.train.get) {
+        printf(p"BP_D1_UPDATE kind=BTB outcome=written owner=main pc=0x${Hexadecimal(r_btb_update.bits.pc)}\n")
+      }.otherwise {
+        printf(p"BP_D1_UPDATE kind=BTB outcome=written owner=handler pc=0x${Hexadecimal(r_btb_update.bits.pc)}\n")
+      }
+    }
     val mask = UIntToOH(waddr)
     idxs(waddr) := r_btb_update.bits.pc(matchBits-1, log2Up(coreInstBytes))
     tgts(waddr) := update_target(matchBits-1, log2Up(coreInstBytes))
@@ -310,7 +332,17 @@ class BTB(implicit p: Parameters) extends BtbModule {
     }
     when (io.bht_update.valid) {
       when (io.bht_update.bits.branch) {
-        bht.updateTable(io.bht_update.bits.pc, io.bht_update.bits.prediction, io.bht_update.bits.taken)
+        if (suppressTraining) {
+          when (!io.bht_update.bits.train.get) {
+            printf(p"BP_D1_UPDATE kind=BHT outcome=blocked owner=handler pc=0x${Hexadecimal(io.bht_update.bits.pc)}\n")
+          }
+          when (io.bht_update.bits.train.get) {
+            printf(p"BP_D1_UPDATE kind=BHT outcome=written owner=main pc=0x${Hexadecimal(io.bht_update.bits.pc)}\n")
+            bht.updateTable(io.bht_update.bits.pc, io.bht_update.bits.prediction, io.bht_update.bits.taken)
+          }
+        } else {
+          bht.updateTable(io.bht_update.bits.pc, io.bht_update.bits.prediction, io.bht_update.bits.taken)
+        }
         when (io.bht_update.bits.mispredict) {
           bht.updateHistory(io.bht_update.bits.pc, io.bht_update.bits.prediction, io.bht_update.bits.taken)
         }

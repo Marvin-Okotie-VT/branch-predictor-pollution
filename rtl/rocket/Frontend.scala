@@ -107,6 +107,10 @@ class FrontendModule(outer: Frontend) extends LazyModuleImp(outer)
 
   val s1_valid = Reg(Bool())
   val s2_valid = RegInit(false.B)
+  val s1_handlerActive =
+    if (rocketParams.intBP.suppressTraining) Some(RegInit(false.B)) else None
+  val s2_handlerActive =
+    if (rocketParams.intBP.suppressTraining) Some(RegInit(false.B)) else None
   val s0_fq_has_space =
     !fq.io.mask(fq.io.mask.getWidth-3) ||
     (!fq.io.mask(fq.io.mask.getWidth-2) && (!s1_valid || !s2_valid)) ||
@@ -136,6 +140,7 @@ class FrontendModule(outer: Frontend) extends LazyModuleImp(outer)
   val npc = Mux(s2_replay, s2_pc, predicted_npc)
 
   s1_pc := io.cpu.npc
+  s1_handlerActive.foreach(_ := io.cpu.handlerActive.get)
   // consider RVC fetches across blocks to be non-speculative if the first
   // part was non-speculative
   val s0_speculative =
@@ -150,6 +155,7 @@ class FrontendModule(outer: Frontend) extends LazyModuleImp(outer)
     s2_pc := s1_pc
     s2_speculative := s1_speculative
     s2_tlb_resp := tlb.io.resp
+    s2_handlerActive.foreach(_ := s1_handlerActive.get)
   }
 
   val recent_progress_counter_init = 3.U
@@ -323,6 +329,9 @@ class FrontendModule(outer: Frontend) extends LazyModuleImp(outer)
       btb.io.btb_update.bits.cfiType := btb.io.ras_update.bits.cfiType
       btb.io.btb_update.bits.br_pc := s2_base_pc | (taken_idx << log2Ceil(coreInstBytes))
       btb.io.btb_update.bits.pc := s2_base_pc
+      if (rocketParams.intBP.suppressTraining) {
+        btb.io.btb_update.bits.train.get := !s2_handlerActive.get
+      }
     }
 
     btb.io.ras_update.bits.returnAddr := s2_base_pc + (after_idx << log2Ceil(coreInstBytes))

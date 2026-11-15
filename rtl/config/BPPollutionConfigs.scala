@@ -54,9 +54,8 @@ class WithIntBP(settings: IntBPParams) extends Config((site, here, up) => {
 })
 
 
-// Infrastrucutre build check; training suppression is not implemented yet
-class BPTrackingCheckConfig extends Config(
-  // Set suppresTraining=true. The other IntBPParams parameters use the default values.
+class BPSuppressConfig extends Config(
   new WithIntBP(IntBPParams(suppressTraining = true)) ++
-  // Supply existing baseline configuration
   new BPBaselineConfig)
+
+class BPTrackingCheckConfig extends BPSuppressConfig
