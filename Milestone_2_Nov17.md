@@ -8,7 +8,12 @@ Frequent interrupts pollute the branch predictor state of the program they inter
 - Dec 1 to Dec 16: Full sweeps, Design 1 and 2 combined, Design 3 at smaller sizes, hardware cost, and the final report.
 
 ## Project Status
+How far along the project are you? What is left to be completed?
 Nov 15:  - Added training suppression config to branch pridictor
+Nov 16: - Added FLAG and COMMIT trace records, enabled with +verbose +intbp_trace=1
+        - Verified interrupted qsort completes successfully and reports 116 timer interrupts
+        - Startup software interrupts also appear in the trace. (Misprediction tracing, parsing, and flag-timing validation remain pending)
+
 
 
 ## Challenges in development
