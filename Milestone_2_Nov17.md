@@ -22,7 +22,7 @@ Have you come across any new technical components that you found interesting?
 
 ## Changes to project plan
 Have you had to adapt your project plan due to issues in development or the scope of the project?
-- Not at this point.
+- (Ahmed) took longer to implement trace.py than anticipated, will push back check_flag.py to Nov 17th or Nov 18th.
 
 ## Contributions
 - Ahmed: Added optional handler transition and instruction commit tracing
@@ -34,3 +34,4 @@ What parts of the project have you used AI for?
 - Used Claude (Anthropic) to guide implementation in an integrated development enviornment.  
 How have you validated that the AI outputs are correct?
 - Each file was built and tested on ECE5504RocketConfig before committing and the qsort build was compared against our previous hw/lab binaries, the calibration was checked at two lengths, the interrupt test had to match the expected count exactly, and qsort had to pass its own self-check at every interrupt interval.
+- Minimal assistance with explaining and debugging trace.py. All code manually produced and typed.

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # check_flag.py
-# Workstream B (RTL flag and measurement)    Owner: ________
+# Workstream B (RTL flag and measurement)    Owner: Ahmed
 #
 # WHAT THIS FILE IS
 #   Checks the handler-active signal against a log from an interrupted run
