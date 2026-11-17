@@ -879,6 +879,36 @@ class Rocket(tile: RocketTile)(implicit p: Parameters) extends CoreModule()(p)
       Mux(interruptTaken, true.B, Mux(mretCommitted, false.B, handlerActive))
     handlerActive := handlerActiveNext
     io.imem.handlerActive.get := handlerActiveNext
+
+    // Runtime debug control: disabled unless +intbp_trace=1 is supplied.
+    val traceEnabled =
+      PlusArg(
+        "intbp_trace",
+        default = 0,
+        docstring = "Print interrupt predictor trace events"
+      ) =/= 0.U
+
+    when (traceEnabled && !reset.asBool) {
+      // Print only when handler context changes.
+      when (handlerActiveNext =/= handlerActive) {
+        printf(
+          p"INTBP FLAG cycle=${csr.io.time} hart=${io.hartid} " +
+          p"old=${handlerActive.asUInt} new=${handlerActiveNext.asUInt} " +
+          p"pc=0x${Hexadecimal(wb_reg_pc)} " +
+          p"target=0x${Hexadecimal(csr.io.evec)} " +
+          p"cause=0x${Hexadecimal(wb_cause)}\n"
+        )
+      }
+
+      // Print each successfully retired instruction while tracing is enabled.
+      when (csr.io.trace(0).valid && !csr.io.trace(0).exception) {
+        printf(
+          p"INTBP COMMIT cycle=${csr.io.time} hart=${io.hartid} " +
+          p"pc=0x${Hexadecimal(csr.io.trace(0).iaddr)} " +
+          p"inst=0x${Hexadecimal(csr.io.trace(0).insn)}\n"
+        )
+      }
+    }
   }
   io.imem.req.valid := take_pc
   io.imem.req.bits.speculative := !take_pc_wb
