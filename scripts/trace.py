@@ -15,7 +15,141 @@
 #
 # DONE WHEN
 #   - check_flag.py works on a real log from an interrupted run.
-import sys
+
+
+# LOG FORMAT
+#   INTBP FLAG cycle=<decimal> hart=<decimal> old=<0|1> new=<0|1>
+#              pc=<hex> target=<hex> cause=<hex>
+#   INTBP COMMIT cycle=<decimal> hart=<decimal> pc=<hex> inst=<hex>
+# Each event occupies one log line. Spaces after '=' are allowed.
+# Unrelated simulator output is ignored.
+
+import argparse
+import re
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path
+
+
+# Match the event prefix, allowing other text before it on the log line
+EVENT = re.compile(r"\bINTBP\s+([A-Z][A-Z0-9_]*)\s+(.*)") 
+
+# Extract numeric key=value fields, including padded decimal values.
+FIELD = re.compile(
+    r"([A-Za-z_][A-Za-z0-9_]*)\s*=\s*"
+    r"(0[xX][0-9a-fA-F]+|[0-9]+)(?=\s|$)"
+)
+
+# Dictionary mapping event names to sets of field names
+REQUIRED = {
+    "FLAG": {"cycle", "hart", "old", "new", "pc", "target", "cause"},
+    "COMMIT": {"cycle", "hart", "pc", "inst"},
+}
+
+# class for one parsed event
+@dataclass # provides a constructor
+class TraceEvent:
+    kind: str          # Ex: "FLAG"
+    fields: dict       # Ex: {"cycle": 138051, "hart": 0, }
+    line_number: int   # The line number in the log
+
+    # Helper function to access time stamp
+    @property
+    def cycle(self):
+        return self.fields["cycle"]
+
+   # Helper function to access hardware-thread ID
+    @property
+    def hart(self):
+        return self.fields["hart"]
+
+# Actual function that reads the log
+def read_events(log_file):
+    """
+    Return parsed events; refect incomplete or malformed INTBP records.
+    """
+    events = []      # List that hold parsed objects
+    last_cycle = {}  # Dictionary recording latest time stamp for each hart
+
+    with Path(log_file).open(errors="replace") as log:
+        for line_number, line in enumerate(log, start=1): # read line by line
+            match = EVENT.search(line) # looks for INTBP event within line
+            if match is None:
+                continue # skip to next line
+
+            kind, payload = match.groups() # gets event name and remaining text
+            fields = {}
+
+            for field in FIELD.finditer(payload):
+                name, value = field.groups()
+                if name in fields:
+                    raise ValueError(
+                        f"line {line_number}: duplicate field {name}"
+                    )
+
+                base = 16 if value.lower().startswith("0x") else 10
+                fields[name] = int(value, base)
+
+            # Don't silently accept textx that the field parser missed.
+            if FIELD.sub("", payload).strip():
+                raise ValueError(
+                    f"line {line_number}: malformed {kind} record"
+                )
+
+            required = REQUIRED.get(kind, {"cycle", "hart"})
+            missing = required - fields.keys()
+            if missing:
+                raise ValueError(
+                    f"line {line_number}: missing fields {sorted(missing)}"
+                )
+
+            if kind == "FLAG":
+                if (fields["old"], fields["new"]) not in {(0,1), (1,0)}:
+                    raise ValueError(
+                        f"line {line_number}: invalid flag transition"
+                    )
+
+            event = TraceEvent(kind, fields, line_number)
+
+            # A timestamp moving backward on one hart needs investigation
+            previous = last_cycle.get(event.hart)
+            if previous is not None and event.cycle < previous:
+                raise ValueError(
+                    f"line {line_number}: timestamp moved backward"
+                )
+            last_cycle[event.hart] = event.cycle
+            events.append(event)
+
+        return sorted(events, key=lambda event: (event.cycle, event.line_number))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("log", help="Simulator log containing INTBP records")
+    args = parser.parse_args()
+
+    try:
+        events = read_events(args.log)
+    except (OSError, ValueError) as error:
+        parser.exit(1, f"trace.py: {error}\n")
+
+    if not events:
+        parser.exit(1, "trace.py: no INTBP events found\n")
+
+    print(f"Parsed {len(events)} events")
+    print(f"Cycle range: {events[0].cycle} to {events[-1].cycle}")
+
+    for kind, count in sorted(Counter(e.kind for e in events).items()):
+        print(f"{kind}: {count}")
+
+    timer_entries = sum(
+        e.kind == "FLAG"
+        and e.fields["new"] == 1
+        and e.fields["cause"] == 0x8000000000000007
+        for e in events
+    )
+
+    print(f"Machine timer interrupt entries: {timer_entries}")
 
 if __name__ == "__main__":
-    sys.exit("trace.py: not implemented yet")
+    main()
