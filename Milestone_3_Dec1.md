@@ -6,7 +6,7 @@ State your timeline for the project development. What do you aim to achieve at e
 
 ## Project Status
 How far along the project are you? What is left to be completed?
-
+Nov 18: - Implemented check_flag.py and validated 116 timer interrupt entry/return pairs on qsort.
 ## Challenges in development
 Have you encountered any problems developing or testing your design?
 Have you come across any new technical components that you found interesting?
@@ -19,5 +19,4 @@ List each team member and what they worked on since the last milestone.
 
 ## AI Disclosure
 Refer to the syllabus for the class AI policy.
-What parts of the project have you used AI for?
-How have you validated that the AI outputs are correct?
+Utilized AI for debugging check_flag.py. Code manually produced and typed. 
