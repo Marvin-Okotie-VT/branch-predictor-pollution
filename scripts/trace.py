@@ -33,6 +33,10 @@ from pathlib import Path
 
 # Match the event prefix, allowing other text before it on the log line
 EVENT = re.compile(r"\bINTBP\s+([A-Z][A-Z0-9_]*)\s+(.*)") 
+D1_UPDATE = re.compile(
+    r"\bBP_D1_UPDATE\s+kind=(BTB|BHT)\s+outcome=(blocked|written)\s+"
+    r"owner=(handler|main)\s+pc=0x([0-9a-fA-F]+)\s*$"
+)
 
 # Extract numeric key=value fields, including padded decimal values.
 FIELD = re.compile(
@@ -121,6 +125,27 @@ def read_events(log_file):
             events.append(event)
 
         return sorted(events, key=lambda event: (event.cycle, event.line_number))
+
+
+def read_d1_updates(log_file):
+    """Return parsed Design 1 table-update records in log order."""
+    updates = []
+    with Path(log_file).open(errors="replace") as log:
+        for line_number, line in enumerate(log, start=1):
+            if "BP_D1_UPDATE" not in line:
+                continue
+            match = D1_UPDATE.search(line.strip())
+            if match is None:
+                raise ValueError(f"line {line_number}: malformed BP_D1_UPDATE record")
+            kind, outcome, owner, pc = match.groups()
+            updates.append({
+                "kind": kind,
+                "outcome": outcome,
+                "owner": owner,
+                "pc": int(pc, 16),
+                "line_number": line_number,
+            })
+    return updates
 
 
 def main():
