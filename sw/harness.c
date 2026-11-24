@@ -28,9 +28,43 @@ uintptr_t handle_trap(uintptr_t cause, uintptr_t epc, uintptr_t regs[32])
 {
     (void)regs;
     if (cause != TIMER_INTERRUPT_CAUSE)
-        exit(100 + (int)(cause & 0xff));  // unexpected trap: simulator reports FAILED, code 100 + cause
+        exit(100 + (int)(cause & 0xff));  // unexpected trap
 
     MTIMECMP0 += INTERVAL_TICKS;          // next deadline; also clears the pending bit
     irq_count++;
     return epc;                           // resume exactly where the main program stopped
+
+
 }
+
+
+stats_t stats;
+static stats_t stats_begin;
+
+static inline void stats_read(stats_t *s)
+{
+    s->cycles  = read_csr(mcycle);
+    s->instret = read_csr(minstret);
+    s->dirmiss = read_csr(mhpmcounter3);
+    s->tgtmiss = read_csr(mhpmcounter4);
+}
+
+void stats_start(void)
+{
+    write_csr(mhpmevent3, HPM_DIRECTION_MISPREDICT); 
+    write_csr(mhpmevent4, HPM_TARGET_MISPREDICT);
+    stats_read(&stats_begin);
+}
+
+void stats_stop(void)
+{
+    stats_t end;
+    stats_read (&end);
+    stats.cycles  = end.cycles  - stats_begin.cycles;
+    stats.instret = end.instret - stats_begin.instret;
+    stats.dirmiss   = end.dirmiss   - stats_begin.dirmiss;
+    stats.tgtmiss   = end.tgtmiss   - stats_begin.tgtmiss;
+}
+
+
+

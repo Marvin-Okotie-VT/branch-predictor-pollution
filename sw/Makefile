@@ -28,9 +28,9 @@ HEADERS := $(wildcard common/*.h *.h)
 
 BENCHES := qsort	# benchmarks/<name>/*.c
 TOOLS   := calibrate	# <name>.c at the top of sw/
-TESTS   := irq_test
+TESTS   := irq_test counter_test    # tests/<name>.c
 
-CONFIG  ?= ECE5504RocketConfig
+CONFIG  ?= BPBaselineConfig
 RUN     ?= run-binary-hex
 
 .PHONY: all clean

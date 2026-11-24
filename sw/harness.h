@@ -16,9 +16,26 @@
 #define INTERVAL_TICKS 0
 #endif
 
+// Rocket hardware performance counters
+// bits 7:0 = event set, bits above = mask of events in that set (pinned RocketCore.scala, EventSets).
+#define HPM_DIRECTION_MISPREDICT    0x2001   // set 1, bit 5: conditional branch went the wrong direction
+#define HPM_TARGET_MISPREDICT       0x4001   // set 1, bit 6: right direction (or a jump), wrong target
+
 extern volatile uint64_t irq_count;
 
+typedef struct {
+    uint64_t cycles;
+    uint64_t instret;
+    uint64_t dirmiss;
+    uint64_t tgtmiss;
+} stats_t;
+
+extern stats_t stats;   // totals for the most recent stats_start/stats_stop region
+ 
 void timer_start(void);
 void timer_stop(void);
+
+void stats_start(void);
+void stats_stop(void);
 
 #endif

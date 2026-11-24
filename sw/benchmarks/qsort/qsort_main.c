@@ -148,11 +148,18 @@ int main( int argc, char* argv[] )
   // Do the sort
   setStats(1);
   timer_start();  //sort with the timer interrupt running
+  stats_start();  //start counting cycles, instructions, and mispredictions
   sort( DATA_SIZE, input_data );
+  stats_stop();
   timer_stop();
   setStats(0);
 
-  printf("interval_ticks=%lu irqs=%lu\n", (unsigned long)INTERVAL_TICKS, (unsigned long)irq_count);
+  //printf("interval_ticks=%lu irqs=%lu\n", (unsigned long)INTERVAL_TICKS, (unsigned long)irq_count);
+
+  printf("interval_ticks=%lu irqs=%lu cycles=%lu instret=%lu dirmiss=%lu tgtmiss=%lu\n",
+          (unsigned long)INTERVAL_TICKS, (unsigned long)irq_count,
+          (unsigned long)stats.cycles, (unsigned long)stats.instret,
+          (unsigned long)stats.dirmiss, (unsigned long)stats.tgtmiss);
 
   // Check the results
   return verify( DATA_SIZE, input_data, verify_data );
