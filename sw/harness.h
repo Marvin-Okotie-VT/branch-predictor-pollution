@@ -16,12 +16,23 @@
 #define INTERVAL_TICKS 0
 #endif
 
+// Handler variant, DHANDLER_HEAVY=1 adds handler_work() (handlers.c).
+#ifndef HANDLER_HEAVY
+#define HANDLER_HEAVY 0
+#endif
+
+#if INTERVAL_TICKS == 0
+#define HANDLER_NAME "none"
+#elif HANDLER_HEAVY
+#define HANDLER_NAME "heavy"
+#else
+#define HANDLER_NAME "trivial"
+#endif
+
 // Rocket hardware performance counters
 // bits 7:0 = event set, bits above = mask of events in that set (pinned RocketCore.scala, EventSets).
 #define HPM_DIRECTION_MISPREDICT    0x2001   // set 1, bit 5: conditional branch went the wrong direction
 #define HPM_TARGET_MISPREDICT       0x4001   // set 1, bit 6: right direction (or a jump), wrong target
-
-extern volatile uint64_t irq_count;
 
 typedef struct {
     uint64_t cycles;
@@ -30,12 +41,16 @@ typedef struct {
     uint64_t tgtmiss;
 } stats_t;
 
-extern stats_t stats;   // totals for the most recent stats_start/stats_stop region
+extern volatile uint64_t irq_count;   // interrupts taken in the current stats region
+extern stats_t stats;                 // totals for the most recent stats_start/stats_stop region
+extern stats_t h_stats;               // the part of those totals spent inside handle_trap
  
 void timer_start(void);
 void timer_stop(void);
 
 void stats_start(void);
 void stats_stop(void);
+
+void print_result(const char *bench, int ok);
 
 #endif

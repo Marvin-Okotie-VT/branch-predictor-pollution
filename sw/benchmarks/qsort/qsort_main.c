@@ -156,11 +156,11 @@ int main( int argc, char* argv[] )
 
   //printf("interval_ticks=%lu irqs=%lu\n", (unsigned long)INTERVAL_TICKS, (unsigned long)irq_count);
 
-  printf("interval_ticks=%lu irqs=%lu cycles=%lu instret=%lu dirmiss=%lu tgtmiss=%lu\n",
-          (unsigned long)INTERVAL_TICKS, (unsigned long)irq_count,
-          (unsigned long)stats.cycles, (unsigned long)stats.instret,
-          (unsigned long)stats.dirmiss, (unsigned long)stats.tgtmiss);
-
   // Check the results
-  return verify( DATA_SIZE, input_data, verify_data );
+  //return verify( DATA_SIZE, input_data, verify_data );
+
+  //Check results and print the results in the required format for parse.py 
+  int err = verify( DATA_SIZE, input_data, verify_data );
+  print_result("qsort", err == 0);
+  return err;
 }
