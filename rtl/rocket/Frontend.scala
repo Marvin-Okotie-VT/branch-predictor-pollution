@@ -212,28 +212,81 @@ class FrontendModule(outer: Frontend) extends LazyModuleImp(outer)
 
   if (usingBTB) {
     val btb = Module(new BTB)
-    btb.io.flush := false.B
-    btb.io.req.valid := false.B
-    btb.io.req.bits.addr := s1_pc
-    btb.io.btb_update := io.cpu.btb_update
-    btb.io.bht_update := io.cpu.bht_update
-    btb.io.ras_update.valid := false.B
-    btb.io.ras_update.bits := DontCare
-    btb.io.bht_advance.valid := false.B
-    btb.io.bht_advance.bits := DontCare
-    when (!s2_replay) {
-      btb.io.req.valid := !s2_redirect
-      s2_btb_resp_valid := btb.io.resp.valid
-      s2_btb_resp_bits := btb.io.resp.bits
+
+    val predictor = rocketParams.intBP.handlerBTB match {
+      case None => btb.io
+
+      case Some(handlerParams) =>
+        // First version: both instances use the tile's existing BTB parameters.
+        require(tileParams.btb.contains(handlerParams),
+          "Design 3 currently requires matching predictor params")
+
+        val handler = Module(new BTB)
+        val shared = Wire(chiselTypeOf(btb.io))
+
+        val lookupOwner = s1_handlerActive.get
+        shared.lookupSelected.get := lookupOwner
+        val frontendOwner = s2_handlerActive.get
+        val btbWriteOwner = shared.btb_update.bits.prediction.fromHandler.get
+        val bhtWriteOwner = shared.bht_update.bits.fromHandler.get
+
+        def connectBank(bank: BTB, isHandler: Boolean): Unit = {
+          val selected = lookupOwner === isHandler.B
+          val ownsStage2 = frontendOwner === isHandler.B
+
+          bank.io.lookupSelected.get := selected
+          // Keep the address connected even when this bank isn't selected
+          bank.io.req.bits := shared.req.bits
+          bank.io.req.valid := shared.req.valid && selected
+
+          bank.io.btb_update.bits := shared.btb_update.bits
+          bank.io.btb_update.valid :=
+            shared.btb_update.valid && (btbWriteOwner === isHandler.B)
+
+          bank.io.bht_update.bits := shared.bht_update.bits
+          bank.io.bht_update.valid :=
+            shared.bht_update.valid && (bhtWriteOwner === isHandler.B)
+
+          bank.io.ras_update.bits := shared.ras_update.bits
+          bank.io.ras_update.valid := shared.ras_update.valid && ownsStage2
+
+          bank.io.bht_advance.bits := shared.bht_advance.bits
+          bank.io.bht_advance.valid := shared.bht_advance.valid && ownsStage2
+
+          bank.io.flush := io.ptw.customCSRs.flushBTB ||
+            (shared.flush && ownsStage2)
+        }
+
+        connectBank(btb, isHandler = false)
+        connectBank(handler, isHandler = true)
+
+        shared.resp := Mux(lookupOwner, handler.io.resp, btb.io.resp)
+        shared.ras_head := Mux(frontendOwner, handler.io.ras_head, btb.io.ras_head)
+        shared
     }
-    when (btb.io.resp.valid && btb.io.resp.bits.taken) {
-      predicted_npc := btb.io.resp.bits.target.sextTo(vaddrBitsExtended)
+
+    predictor.flush := false.B
+    predictor.req.valid := false.B
+    predictor.req.bits.addr := s1_pc
+    predictor.btb_update := io.cpu.btb_update
+    predictor.bht_update := io.cpu.bht_update
+    predictor.ras_update.valid := false.B
+    predictor.ras_update.bits := DontCare
+    predictor.bht_advance.valid := false.B
+    predictor.bht_advance.bits := DontCare
+    when (!s2_replay) {
+      predictor.req.valid := !s2_redirect
+      s2_btb_resp_valid := predictor.resp.valid
+      s2_btb_resp_bits := predictor.resp.bits
+    }
+    when (predictor.resp.valid && predictor.resp.bits.taken) {
+      predicted_npc := predictor.resp.bits.target.sextTo(vaddrBitsExtended)
       predicted_taken := true.B
     }
 
     val force_taken = io.ptw.customCSRs.bpmStatic
-    when (io.ptw.customCSRs.flushBTB) { btb.io.flush := true.B }
-    when (force_taken) { btb.io.bht_update.valid := false.B }
+    when (io.ptw.customCSRs.flushBTB) { predictor.flush := true.B }
+    when (force_taken) { predictor.bht_update.valid := false.B }
 
     val s2_base_pc = ~(~s2_pc | (fetchBytes-1).U)
     val taken_idx = Wire(UInt())
@@ -270,14 +323,14 @@ class FrontendModule(outer: Frontend) extends LazyModuleImp(outer)
       val taken =
         prevRVI && (rviJump || rviJALR || rviBranch && predict_taken) ||
         valid && (rvcJump || rvcJALR || rvcJR || rvcBranch && predict_taken)
-      val predictReturn = btb.io.ras_head.valid && (prevRVI && rviReturn || valid && rvcReturn)
+      val predictReturn = predictor.ras_head.valid && (prevRVI && rviReturn || valid && rvcReturn)
       val predictJump = prevRVI && rviJump || valid && rvcJump
       val predictBranch = predict_taken && (prevRVI && rviBranch || valid && rvcBranch)
 
       when (s2_valid && s2_btb_resp_valid && s2_btb_resp_bits.bridx === idx.U && valid && !rvc) {
         // The BTB has predicted that the middle of an RVI instruction is
         // a branch! Flush the BTB and the pipeline.
-        btb.io.flush := true.B
+        predictor.flush := true.B
         fq.io.enq.bits.replay := true.B
         wrong_path := true.B
         ccover(wrong_path, "BTB_NON_CFI_ON_WRONG_PATH", "BTB predicted a non-branch was taken while on the wrong path")
@@ -286,8 +339,8 @@ class FrontendModule(outer: Frontend) extends LazyModuleImp(outer)
       when (!prevTaken) {
         taken_idx := idx.U
         after_idx := (idx + 1).U
-        btb.io.ras_update.valid := fq.io.enq.fire && !wrong_path && (prevRVI && (rviCall || rviReturn) || valid && (rvcCall || rvcReturn))
-        btb.io.ras_update.bits.cfiType := Mux(Mux(prevRVI, rviReturn, rvcReturn), CFIType.ret,
+        predictor.ras_update.valid := fq.io.enq.fire && !wrong_path && (prevRVI && (rviCall || rviReturn) || valid && (rvcCall || rvcReturn))
+        predictor.ras_update.bits.cfiType := Mux(Mux(prevRVI, rviReturn, rvcReturn), CFIType.ret,
                                           Mux(Mux(prevRVI, rviCall, rvcCall), CFIType.call,
                                           Mux(Mux(prevRVI, rviBranch, rvcBranch) && !force_taken, CFIType.branch,
                                           CFIType.jump)))
@@ -308,8 +361,8 @@ class FrontendModule(outer: Frontend) extends LazyModuleImp(outer)
           }
         }
         when (prevRVI && rviBranch || valid && rvcBranch) {
-          btb.io.bht_advance.valid := fq.io.enq.fire && !wrong_path
-          btb.io.bht_advance.bits := s2_btb_resp_bits
+          predictor.bht_advance.valid := fq.io.enq.fire && !wrong_path
+          predictor.bht_advance.bits := s2_btb_resp_bits
         }
         when (!s2_btb_resp_valid && (predictBranch && s2_btb_resp_bits.bht.strongly_taken || predictJump || predictReturn)) {
           updateBTB := true.B
@@ -332,22 +385,25 @@ class FrontendModule(outer: Frontend) extends LazyModuleImp(outer)
 
     when (!io.cpu.btb_update.valid) {
       val fetch_bubble_likely = !fq.io.mask(1)
-      btb.io.btb_update.valid := fq.io.enq.fire && !wrong_path && fetch_bubble_likely && updateBTB
-      btb.io.btb_update.bits.prediction.entry := tileParams.btb.get.nEntries.U
-      btb.io.btb_update.bits.isValid := true.B
-      btb.io.btb_update.bits.cfiType := btb.io.ras_update.bits.cfiType
-      btb.io.btb_update.bits.br_pc := s2_base_pc | (taken_idx << log2Ceil(coreInstBytes))
-      btb.io.btb_update.bits.pc := s2_base_pc
+      predictor.btb_update.valid := fq.io.enq.fire && !wrong_path && fetch_bubble_likely && updateBTB
+      predictor.btb_update.bits.prediction.entry := tileParams.btb.get.nEntries.U
+      predictor.btb_update.bits.prediction.fromHandler.foreach { owner =>
+        owner := s2_handlerActive.get
+      }
+      predictor.btb_update.bits.isValid := true.B
+      predictor.btb_update.bits.cfiType := predictor.ras_update.bits.cfiType
+      predictor.btb_update.bits.br_pc := s2_base_pc | (taken_idx << log2Ceil(coreInstBytes))
+      predictor.btb_update.bits.pc := s2_base_pc
       if (rocketParams.intBP.suppressTraining) {
-        btb.io.btb_update.bits.train.get := !s2_handlerActive.get
+        predictor.btb_update.bits.train.get := !s2_handlerActive.get
       }
     }
 
-    btb.io.ras_update.bits.returnAddr := s2_base_pc + (after_idx << log2Ceil(coreInstBytes))
+    predictor.ras_update.bits.returnAddr := s2_base_pc + (after_idx << log2Ceil(coreInstBytes))
 
     val taken = scanInsns(0, s2_partial_insn_valid, s2_partial_insn, false.B)
     when (useRAS) {
-      predicted_npc := btb.io.ras_head.bits
+      predicted_npc := predictor.ras_head.bits
     }
     when (fq.io.enq.fire && (s2_btb_taken || taken)) {
       s2_partial_insn_valid := false.B

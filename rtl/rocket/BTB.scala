@@ -155,6 +155,11 @@ class BTBUpdate(implicit p: Parameters) extends BtbBundle()(p) {
 //  - "pc" is what future fetch PCs will tag match against.
 class BHTUpdate(implicit p: Parameters) extends BtbBundle()(p) {
   val prediction = new BHTResp
+  val fromHandler =
+    if (tileParams.core.asInstanceOf[RocketCoreParams].intBP.handlerBTB.isDefined)
+      Some(Bool())
+    else
+      None
   val pc = UInt(vaddrBits.W)
   val train =
     if (tileParams.core.asInstanceOf[RocketCoreParams].intBP.suppressTraining) Some(Bool())
@@ -200,6 +205,11 @@ class BTBReq(implicit p: Parameters) extends BtbBundle()(p) {
 class BTB(implicit p: Parameters) extends BtbModule {
   val io = IO(new Bundle {
     val req = Flipped(Valid(new BTBReq))
+    val lookupSelected =
+      if (tileParams.core.asInstanceOf[RocketCoreParams].intBP.handlerBTB.isDefined)
+        Some(Input(Bool()))
+      else
+        None
     val resp = Valid(new BTBResp)
     val btb_update = Flipped(Valid(new BTBUpdate))
     val bht_update = Flipped(Valid(new BHTUpdate))
@@ -313,7 +323,7 @@ class BTB(implicit p: Parameters) extends BtbModule {
     pageValid := pageValid | tgtPageReplEn | idxPageReplEn
   }
 
-  io.resp.valid := (pageHit << 1)(Mux1H(idxHit, idxPages))
+  io.resp.valid := io.lookupSelected.getOrElse(true.B) && (pageHit << 1)(Mux1H(idxHit, idxPages))
   io.resp.bits.taken := true.B
   io.resp.bits.target := Cat(pagesMasked(Mux1H(idxHit, tgtPages)), Mux1H(idxHit, tgts) << log2Up(coreInstBytes))
   io.resp.bits.entry := OHToUInt(idxHit)
@@ -323,7 +333,7 @@ class BTB(implicit p: Parameters) extends BtbModule {
   io.resp.bits.fromHandler.foreach(_ := false.B)
 
   // if multiple entries for same PC land in BTB, zap them
-  when (PopCountAtLeast(idxHit, 2)) {
+  when (io.lookupSelected.getOrElse(true.B) && PopCountAtLeast(idxHit, 2)) {
     isValid := isValid & ~idxHit
   }
   when (io.flush) {
