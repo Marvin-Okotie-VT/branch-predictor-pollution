@@ -181,6 +181,12 @@ class BTBResp(implicit p: Parameters) extends BtbBundle()(p) {
   val target = UInt(vaddrBits.W)
   val entry = UInt(log2Up(entries + 1).W)
   val bht = new BHTResp
+  // Predictor ownership travels with the fetch packet, including on a BTB miss.
+  val fromHandler =
+    if (tileParams.core.asInstanceOf[RocketCoreParams].intBP.handlerBTB.isDefined)
+      Some(Bool())
+    else
+      None
 }
 
 class BTBReq(implicit p: Parameters) extends BtbBundle()(p) {
@@ -314,6 +320,7 @@ class BTB(implicit p: Parameters) extends BtbModule {
   io.resp.bits.bridx := (if (fetchWidth > 1) Mux1H(idxHit, brIdx) else 0.U)
   io.resp.bits.mask := Cat((1.U << ~Mux(io.resp.bits.taken, ~io.resp.bits.bridx, 0.U))-1.U, 1.U)
   io.resp.bits.cfiType := Mux1H(idxHit, cfiType)
+  io.resp.bits.fromHandler.foreach(_ := false.B)
 
   // if multiple entries for same PC land in BTB, zap them
   when (PopCountAtLeast(idxHit, 2)) {

@@ -59,3 +59,7 @@ class BPSuppressConfig extends Config(
   new BPBaselineConfig)
 
 class BPTrackingCheckConfig extends BPSuppressConfig
+
+class BPSplitConfig extends Config(
+  new WithIntBP(IntBPParams(handlerBTB = Some(BTBParams()))) ++
+  new BPBaselineConfig)

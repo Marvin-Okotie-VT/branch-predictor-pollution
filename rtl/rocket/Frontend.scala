@@ -107,10 +107,12 @@ class FrontendModule(outer: Frontend) extends LazyModuleImp(outer)
 
   val s1_valid = Reg(Bool())
   val s2_valid = RegInit(false.B)
+  val trackFetchOwner =
+    rocketParams.intBP.suppressTraining || rocketParams.intBP.handlerBTB.isDefined
   val s1_handlerActive =
-    if (rocketParams.intBP.suppressTraining) Some(RegInit(false.B)) else None
+    if (trackFetchOwner) Some(RegInit(false.B)) else None
   val s2_handlerActive =
-    if (rocketParams.intBP.suppressTraining) Some(RegInit(false.B)) else None
+    if (trackFetchOwner) Some(RegInit(false.B)) else None
   val s0_fq_has_space =
     !fq.io.mask(fq.io.mask.getWidth-3) ||
     (!fq.io.mask(fq.io.mask.getWidth-2) && (!s1_valid || !s2_valid)) ||
@@ -140,7 +142,13 @@ class FrontendModule(outer: Frontend) extends LazyModuleImp(outer)
   val npc = Mux(s2_replay, s2_pc, predicted_npc)
 
   s1_pc := io.cpu.npc
-  s1_handlerActive.foreach(_ := io.cpu.handlerActive.get)
+  s1_handlerActive.foreach { owner =>
+    val liveOwner = io.cpu.handlerActive.get
+    owner := (if (rocketParams.intBP.handlerBTB.isDefined)
+      Mux(!io.cpu.req.valid && s2_replay, s2_handlerActive.get, liveOwner)
+    else
+      liveOwner)
+  }
   // consider RVC fetches across blocks to be non-speculative if the first
   // part was non-speculative
   val s0_speculative =
@@ -196,6 +204,7 @@ class FrontendModule(outer: Frontend) extends LazyModuleImp(outer)
   fq.io.enq.bits.mask := ((1 << fetchWidth)-1).U << s2_pc.extract(log2Ceil(fetchWidth)+log2Ceil(coreInstBytes)-1, log2Ceil(coreInstBytes))
   fq.io.enq.bits.replay := (icache.io.resp.bits.replay || icache.io.s2_kill && !icache.io.resp.valid && !s2_xcpt) || (s2_kill_speculative_tlb_refill && s2_tlb_resp.miss)
   fq.io.enq.bits.btb := s2_btb_resp_bits
+  fq.io.enq.bits.btb.fromHandler.foreach(_ := s2_handlerActive.get)
   fq.io.enq.bits.btb.taken := s2_btb_taken
   fq.io.enq.bits.xcpt := s2_tlb_resp
   assert(!(s2_speculative && io.ptw.customCSRs.asInstanceOf[RocketCustomCSRs].disableSpeculativeICacheRefill && !icache.io.s2_kill))
