@@ -944,6 +944,9 @@ class Rocket(tile: RocketTile)(implicit p: Parameters) extends CoreModule()(p)
   io.imem.btb_update.bits.br_pc := (if (usingCompressed) mem_reg_pc + Mux(mem_reg_rvc, 0.U, 2.U) else mem_reg_pc)
   io.imem.btb_update.bits.pc := ~(~io.imem.btb_update.bits.br_pc | (coreInstBytes*fetchWidth-1).U)
   io.imem.btb_update.bits.prediction := mem_reg_btb_resp
+  io.imem.bht_update.bits.fromHandler.foreach { owner =>
+    owner := mem_reg_btb_resp.fromHandler.get
+  }
   if (rocketParams.intBP.suppressTraining) {
     io.imem.btb_update.bits.train.get := !mem_reg_handlerActive.get
   }
