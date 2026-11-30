@@ -172,6 +172,11 @@ class BHTUpdate(implicit p: Parameters) extends BtbBundle()(p) {
 class RASUpdate(implicit p: Parameters) extends BtbBundle()(p) {
   val cfiType = CFIType()
   val returnAddr = UInt(vaddrBits.W)
+  val fromHandler =
+  if (tileParams.core.asInstanceOf[RocketCoreParams].intBP.handlerBTB.isDefined)
+    Some(Bool())
+  else
+    None
 }
 
 //  - "bridx" is the low-order PC bits of the predicted branch (after
@@ -206,6 +211,11 @@ class BTB(implicit p: Parameters) extends BtbModule {
   val io = IO(new Bundle {
     val req = Flipped(Valid(new BTBReq))
     val lookupSelected =
+      if (tileParams.core.asInstanceOf[RocketCoreParams].intBP.handlerBTB.isDefined)
+        Some(Input(Bool()))
+      else
+        None
+    val isHandlerBank =
       if (tileParams.core.asInstanceOf[RocketCoreParams].intBP.handlerBTB.isDefined)
         Some(Input(Bool()))
       else
@@ -292,6 +302,14 @@ class BTB(implicit p: Parameters) extends BtbModule {
   }
 
   when (btbUpdateValid) {
+    if (io.isHandlerBank.isDefined) {
+      assert(
+        r_btb_update.bits.prediction.fromHandler.get === io.isHandlerBank.get,
+        "Design 3 BTB write reached the wrong bank"
+      )
+      printf(p"BP_D3_BTB_WRITE bank=${io.isHandlerBank.get.asUInt}\n")
+    }
+
     if (suppressTraining) {
       when (r_btb_update.bits.train.get) {
         printf(p"BP_D1_UPDATE kind=BTB outcome=written owner=main pc=0x${Hexadecimal(r_btb_update.bits.pc)}\n")
@@ -345,9 +363,29 @@ class BTB(implicit p: Parameters) extends BtbModule {
     val isBranch = (idxHit & cfiType.map(_ === CFIType.branch).asUInt).orR
     val res = bht.get(io.req.bits.addr)
     when (io.bht_advance.valid) {
+      if (io.isHandlerBank.isDefined) {
+        assert(
+          io.bht_advance.bits.fromHandler.get === io.isHandlerBank.get,
+          "Design 3 history advance reached the wrong bank"
+        )
+        printf(p"BP_D3_HISTORY_ADVANCE bank=${io.isHandlerBank.get.asUInt}\n")
+      }
+
       bht.advanceHistory(io.bht_advance.bits.bht.taken)
     }
     when (io.bht_update.valid) {
+      if (io.isHandlerBank.isDefined) {
+        assert(
+          io.bht_update.bits.fromHandler.get === io.isHandlerBank.get,
+          "Design 3 BHT update reached the wrong bank"
+        )
+        printf(
+          p"BP_D3_BHT_UPDATE bank=${io.isHandlerBank.get.asUInt} " +
+          p"branch=${io.bht_update.bits.branch.asUInt} " +
+          p"repair=${io.bht_update.bits.mispredict.asUInt}\n"
+        )
+      }
+
       when (io.bht_update.bits.branch) {
         if (suppressTraining) {
           when (!io.bht_update.bits.train.get) {
@@ -380,6 +418,17 @@ class BTB(implicit p: Parameters) extends BtbModule {
       io.resp.bits.target := ras.peek
     }
     when (io.ras_update.valid) {
+      if (io.isHandlerBank.isDefined) {
+        assert(
+          io.ras_update.bits.fromHandler.get === io.isHandlerBank.get,
+          "Design 3 RAS update reached the wrong bank"
+        )
+        printf(
+          p"BP_D3_RAS_UPDATE bank=${io.isHandlerBank.get.asUInt} " +
+          p"pop=${(io.ras_update.bits.cfiType === CFIType.ret).asUInt}\n"
+        )
+      }
+
       when (io.ras_update.bits.cfiType === CFIType.call) {
         ras.push(io.ras_update.bits.returnAddr)
       }.elsewhen (io.ras_update.bits.cfiType === CFIType.ret) {

@@ -223,6 +223,7 @@ class FrontendModule(outer: Frontend) extends LazyModuleImp(outer)
 
         val handler = Module(new BTB)
         val shared = Wire(chiselTypeOf(btb.io))
+        shared.isHandlerBank.foreach(_ := false.B)
 
         val lookupOwner = s1_handlerActive.get
         shared.lookupSelected.get := lookupOwner
@@ -235,6 +236,7 @@ class FrontendModule(outer: Frontend) extends LazyModuleImp(outer)
           val ownsStage2 = frontendOwner === isHandler.B
 
           bank.io.lookupSelected.get := selected
+          bank.io.isHandlerBank.get := isHandler.B
           // Keep the address connected even when this bank isn't selected
           bank.io.req.bits := shared.req.bits
           bank.io.req.valid := shared.req.valid && selected
@@ -259,6 +261,20 @@ class FrontendModule(outer: Frontend) extends LazyModuleImp(outer)
 
         connectBank(btb, isHandler = false)
         connectBank(handler, isHandler = true)
+
+        val traceLookups =
+          freechips.rocketchip.util.PlusArg(
+            "intbp_d3_lookup",
+            default = 0,
+            docstring = "Print Design 3 predictor lookup routing"
+          ) =/= 0.U
+
+        when (traceLookups && !reset.asBool && s1_valid && btb.io.req.valid) {
+          printf(p"BP_D3_LOOKUP bank=main pc=0x${Hexadecimal(s1_pc)}\n")
+        }
+        when (traceLookups && !reset.asBool && s1_valid && handler.io.req.valid) {
+          printf(p"BP_D3_LOOKUP bank=handler pc=0x${Hexadecimal(s1_pc)}\n")
+        }
 
         shared.resp := Mux(lookupOwner, handler.io.resp, btb.io.resp)
         shared.ras_head := Mux(frontendOwner, handler.io.ras_head, btb.io.ras_head)
@@ -363,6 +379,9 @@ class FrontendModule(outer: Frontend) extends LazyModuleImp(outer)
         when (prevRVI && rviBranch || valid && rvcBranch) {
           predictor.bht_advance.valid := fq.io.enq.fire && !wrong_path
           predictor.bht_advance.bits := s2_btb_resp_bits
+          predictor.bht_advance.bits.fromHandler.foreach { owner =>
+            owner := s2_handlerActive.get
+          }
         }
         when (!s2_btb_resp_valid && (predictBranch && s2_btb_resp_bits.bht.strongly_taken || predictJump || predictReturn)) {
           updateBTB := true.B
@@ -400,6 +419,9 @@ class FrontendModule(outer: Frontend) extends LazyModuleImp(outer)
     }
 
     predictor.ras_update.bits.returnAddr := s2_base_pc + (after_idx << log2Ceil(coreInstBytes))
+    predictor.ras_update.bits.fromHandler.foreach { owner =>
+      owner := s2_handlerActive.get
+    }
 
     val taken = scanInsns(0, s2_partial_insn_valid, s2_partial_insn, false.B)
     when (useRAS) {
