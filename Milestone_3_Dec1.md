@@ -16,6 +16,10 @@ Nov 24: - The harness now measures the interrupt handler separately, so main-pro
         - One command (make matrix) builds qsort at every interrupt interval
         - Verified on BPBaselineConfig: qsort passes at every interval tested, and each interrupt costs exactly 113 instructions, 16 of them in the handler
 
+Nov 30: Heavy handler Implementation for a deterministic packet refiller and bitwise CRC workload with RX_LEN=4. qsort passes on BPBaselineConfig at 4, 10, 20, 100, and 200 timer ticks. Average handler cycles per interrupt (h_cycles / irqs) were 471, 510, 522, 556, and 703 
+        - At 4 ticks, qsort also passes on BPSuppressConfig (Design 1: 494 average handler cycles/IRQ) and BPSplitConfig (Design 3: 469 cycles/IRQ). The baseline records about 26 handler direction mispredictions/IRQ at this interval. Design 2 does not yet have a configuration to test.
+        - These are initial qsort measurements, not the full benchmark/configuration sweep.
+
 ## Challenges in development
 Have you encountered any problems developing or testing your design?
 Have you come across any new technical components that you found interesting?
