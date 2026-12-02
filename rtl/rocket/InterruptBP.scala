@@ -25,8 +25,12 @@ package freechips.rocketchip.rocket
 case class IntBPParams(
     suppressTraining: Boolean = false,
     preserveHistRAS: Boolean = false,
-    handlerBTB: Option[BTBParams] = None
+    handlerBTB: Option[BTBParams] = None,
+    // Design 2: true = restore state as of mepc's fetch; false = live copy at the trap
+    preserveAtMepc: Boolean = true  
 ) {
     def enabled: Boolean =
         suppressTraining || preserveHistRAS || handlerBTB.isDefined
+
+    def preserveCkpt: Boolean = preserveHistRAS && preserveAtMepc
 }

@@ -54,6 +54,16 @@ class RAS(nras: Int) {
   def clear(): Unit = count := 0.U
   def isEmpty: Bool = count === 0.U
 
+  // Design 2 (PreserveHistRAS.scala): read and overwrite the whole RAS state
+  def contents: Vec[UInt] = stack
+  def ptrPos: UInt = pos
+  def ptrCount: UInt = count
+  def restore(s: Vec[UInt], p: UInt, c: UInt): Unit = {
+    stack := s
+    pos := p
+    count := c
+  }
+
   private val count = RegInit(0.U(log2Up(nras+1).W))
   private val pos = RegInit(0.U(log2Up(nras).W))
   private val stack = Reg(Vec(nras, UInt()))
@@ -197,6 +207,12 @@ class BTBResp(implicit p: Parameters) extends BtbBundle()(p) {
       Some(Bool())
     else
       None
+  // Design 2: history and RAS pointer just before this packet's updates (set at fetch-queue enqueue)
+  val histRASCkpt =
+    if (tileParams.core.asInstanceOf[RocketCoreParams].intBP.preserveCkpt)
+      Some(PreserveHistRAS.ptr(btbParams))
+    else
+      None
 }
 
 class BTBReq(implicit p: Parameters) extends BtbBundle()(p) {
@@ -227,7 +243,43 @@ class BTB(implicit p: Parameters) extends BtbModule {
     val ras_update = Flipped(Valid(new RASUpdate))
     val ras_head = Valid(UInt(vaddrBits.W))
     val flush = Input(Bool())
+
+    // Design 2: save/restore pulses from the core, and the live state for packet checkpoints
+    val histRAS =
+      if (tileParams.core.asInstanceOf[RocketCoreParams].intBP.preserveHistRAS)
+        Some(Input(PreserveHistRAS.ctrl(btbParams, tileParams.core.asInstanceOf[RocketCoreParams].intBP)))
+      else
+        None
+    val histRASLive =
+      if (tileParams.core.asInstanceOf[RocketCoreParams].intBP.preserveCkpt)
+        Some(Output(PreserveHistRAS.ptr(btbParams)))
+      else
+        None
   })
+
+  // Design 2 storage: the state saved at interrupt entry
+  val preserveHistRAS = tileParams.core.asInstanceOf[RocketCoreParams].intBP.preserveHistRAS
+  if (preserveHistRAS) {
+    require(btbParams.bhtParams.nonEmpty && btbParams.nRAS > 0,
+      "Design 2 needs a BHT (history) and a RAS")
+  }
+  val d2Trace =
+    if (preserveHistRAS)
+      Some(PlusArg("intbp_d2", default = 0, docstring = "Print Design 2 save/restore events") =/= 0.U)
+    else
+      None
+  val savedHist =
+    if (preserveHistRAS) Some(Reg(UInt(PreserveHistRAS.histLen(btbParams).W))) else None
+  val savedPos =
+    if (preserveHistRAS) Some(Reg(UInt(log2Up(btbParams.nRAS).W))) else None
+  val savedCount =
+    if (preserveHistRAS) Some(Reg(UInt(log2Up(btbParams.nRAS + 1).W))) else None
+  val savedStack =
+    if (preserveHistRAS) Some(Reg(Vec(btbParams.nRAS, UInt(vaddrBits.W)))) else None
+  // live history, exposed from the BHT block for the RAS block's trace printfs
+  val liveHist =
+    if (preserveHistRAS) Some(Wire(UInt(PreserveHistRAS.histLen(btbParams).W))) else None
+
 
   val idxs = Reg(Vec(entries, UInt((matchBits - log2Up(coreInstBytes)).W)))
   val idxPages = Reg(Vec(entries, UInt(log2Up(nPages).W)))
@@ -350,6 +402,8 @@ class BTB(implicit p: Parameters) extends BtbModule {
   io.resp.bits.cfiType := Mux1H(idxHit, cfiType)
   io.resp.bits.fromHandler.foreach(_ := false.B)
 
+  io.resp.bits.histRASCkpt.foreach(_ := io.histRASLive.get) // Frontend overwrites at enqueue
+
   // if multiple entries for same PC land in BTB, zap them
   when (io.lookupSelected.getOrElse(true.B) && PopCountAtLeast(idxHit, 2)) {
     isValid := isValid & ~idxHit
@@ -407,6 +461,18 @@ class BTB(implicit p: Parameters) extends BtbModule {
     }
     when (!res.taken && isBranch) { io.resp.bits.taken := false.B }
     io.resp.bits.bht := res
+
+    // Design 2, history part
+    io.histRASLive.foreach(_.history := bht.history)
+    liveHist.foreach(_ := bht.history)
+    io.histRAS.foreach { c =>
+      when (c.save) {
+        savedHist.get := c.ckpt.map(_.history).getOrElse(bht.history)
+      }
+      when (c.restore) {
+        bht.history := savedHist.get
+      }
+    }
   }
 
   if (btbParams.nRAS > 0) {
@@ -435,5 +501,47 @@ class BTB(implicit p: Parameters) extends BtbModule {
         ras.pop()
       }
     }
+
+    // Design 2, RAS part
+    io.histRASLive.foreach { live =>
+      live.pos := ras.ptrPos
+      live.count := ras.ptrCount
+    }
+    io.histRAS.foreach { c =>
+      val savePos = c.ckpt.map(_.pos).getOrElse(ras.ptrPos)
+      val saveCount = c.ckpt.map(_.count).getOrElse(ras.ptrCount)
+      when (c.save) {
+        savedStack.get := ras.contents
+        savedPos.get := savePos
+        savedCount.get := saveCount
+      }
+      when (c.restore) {
+        ras.restore(savedStack.get, savedPos.get, savedCount.get)
+      }
+
+      val trace = d2Trace.get && !reset.asBool
+      when (trace && c.save) {
+        printf(
+          p"BP_D2_SAVE hist=0x${Hexadecimal(c.ckpt.map(_.history).getOrElse(liveHist.get))} pos=${savePos} count=${saveCount} " +
+          p"top=0x${Hexadecimal(ras.contents(savePos))} " +
+          p"live_hist=0x${Hexadecimal(liveHist.get)} live_pos=${ras.ptrPos} live_count=${ras.ptrCount}\n"
+        )
+      }
+      when (trace && c.restore) {
+        printf(
+          p"BP_D2_RESTORE hist=0x${Hexadecimal(savedHist.get)} pos=${savedPos.get} count=${savedCount.get} " +
+          p"top=0x${Hexadecimal(savedStack.get(savedPos.get))} " +
+          p"pre_hist=0x${Hexadecimal(liveHist.get)} pre_pos=${ras.ptrPos} pre_count=${ras.ptrCount}\n"
+        )
+      }
+      // The state the main program's first lookup at mepc sees(One cycle later)
+      when (trace && RegNext(c.restore, false.B)) {
+        printf(
+          p"BP_D2_AFTER hist=0x${Hexadecimal(liveHist.get)} pos=${ras.ptrPos} count=${ras.ptrCount} " +
+          p"top=0x${Hexadecimal(ras.peek)}\n"
+        )
+      }
+    }
+
   }
 }

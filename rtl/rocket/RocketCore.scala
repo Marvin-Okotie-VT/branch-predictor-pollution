@@ -287,6 +287,9 @@ class Rocket(tile: RocketTile)(implicit p: Parameters) extends CoreModule()(p)
   val wb_reg_rs2 = Reg(Bits())
   val take_pc_wb = Wire(Bool())
   val wb_reg_wphit           = Reg(Vec(nBreakpoints, Bool()))
+    // fetch checkpoint of the instruction in writeback (mepc if an interrupt is taken)
+  val wb_reg_histRASCkpt =
+    if (rocketParams.intBP.preserveCkpt) Some(Reg(chiselTypeOf(mem_reg_btb_resp.histRASCkpt.get))) else None
 
   val take_pc_mem_wb = take_pc_wb || take_pc_mem
   val take_pc = take_pc_mem_wb
@@ -637,6 +640,7 @@ class Rocket(tile: RocketTile)(implicit p: Parameters) extends CoreModule()(p)
     wb_reg_hfence_v := mem_ctrl.mem_cmd === M_HFENCEV
     wb_reg_hfence_g := mem_ctrl.mem_cmd === M_HFENCEG
     wb_reg_pc := mem_reg_pc
+    wb_reg_histRASCkpt.foreach(_ := mem_reg_btb_resp.histRASCkpt.get) //D2
     wb_reg_wphit := mem_reg_wphit | bpu.io.bpwatch.map { bpw => (bpw.rvalid(0) && mem_reg_load) || (bpw.wvalid(0) && mem_reg_store) }
 
   }
@@ -879,6 +883,13 @@ class Rocket(tile: RocketTile)(implicit p: Parameters) extends CoreModule()(p)
       Mux(interruptTaken, true.B, Mux(mretCommitted, false.B, handlerActive))
     handlerActive := handlerActiveNext
     io.imem.handlerActive.get := handlerActiveNext
+
+    //  save on interrupt entry, restore on the MRET that ends that handler(Design 2 )
+    io.imem.histRAS.foreach { c =>
+      c.save := interruptTaken && !handlerActive
+      c.restore := mretCommitted && handlerActive
+      c.ckpt.foreach(_ := wb_reg_histRASCkpt.get)
+    }
 
     // Runtime debug control: disabled unless +intbp_trace=1 is supplied.
     val traceEnabled =

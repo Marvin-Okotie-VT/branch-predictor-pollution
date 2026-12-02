@@ -64,6 +64,13 @@ class FrontendIO(implicit p: Parameters) extends CoreBundle()(p) {
       Some(Output(Bool()))
     else
       None
+  // Design 2: save/restore pulses (and the mepc checkpoint) from the core
+  val histRAS =
+    if (tileParams.core.asInstanceOf[RocketCoreParams].intBP.preserveHistRAS)
+      Some(Output(PreserveHistRAS.ctrl(tileParams.btb.get,
+        tileParams.core.asInstanceOf[RocketCoreParams].intBP)))
+    else
+      None
 }
 
 class Frontend(val icacheParams: ICacheParams, tileId: Int)(implicit p: Parameters) extends LazyModule {
@@ -290,6 +297,17 @@ class FrontendModule(outer: Frontend) extends LazyModuleImp(outer)
     predictor.ras_update.bits := DontCare
     predictor.bht_advance.valid := false.B
     predictor.bht_advance.bits := DontCare
+
+
+    if (rocketParams.intBP.preserveHistRAS) {
+      require(rocketParams.intBP.handlerBTB.isEmpty, "Design 2 should be seperate from Design 3")
+      btb.io.histRAS.get := io.cpu.histRAS.get
+      // Each packet records the state just before its push/pop/advance
+      btb.io.histRASLive.foreach { live =>
+        fq.io.enq.bits.btb.histRASCkpt.get := live
+      }
+    }
+
     when (!s2_replay) {
       predictor.req.valid := !s2_redirect
       s2_btb_resp_valid := predictor.resp.valid
