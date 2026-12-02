@@ -20,18 +20,26 @@ Nov 30: Heavy handler Implementation for a deterministic packet refiller and bit
         - At 4 ticks, qsort also passes on BPSuppressConfig (Design 1: 494 average handler cycles/IRQ) and BPSplitConfig (Design 3: 469 cycles/IRQ). The baseline records about 26 handler direction mispredictions/IRQ at this interval. Design 2 does not yet have a configuration to test.
         - These are initial qsort measurements, not the full benchmark/configuration sweep.
 
+Dec 2: - Implemented Design 2: the branch history and RAS are saved when an interrupt is taken and restored when the handler returns (MRET)
+        - Two versions: BPPreserveLiveConfig restores the state copied at the trap, and BPPreserveConfig restores the state as of the interrupted instruction (mepc), using a copy carried with each fetch packet. BPSuppressPreserveConfig combines Designs 1 and 2
+        - Added check_d2.py, which reads the simulation log and checks that the history and RAS right after each MRET equal what was saved. It passes on qsort at 4 and 20 ticks for both versions
+        - Preliminary qsort result (heavy handler, about 10K cycles between interrupts): extra main-program direction mispredictions per interrupt drop from 2.7 to 4.1 on the baseline (19 to 21 ticks) to 2.0 with the live copy and about 0 with the mepc copy. At 4 ticks the order reverses, which we are still investigating
+        - Added Dhrystone (from riscv-tests) as a second benchmark, with a check of its final values in the RESULT line
+
 ## Challenges in development
 Have you encountered any problems developing or testing your design?
 Have you come across any new technical components that you found interesting?
 
 With the trivial handler, interrupts barely change the main program's branch mispredictions (11,779 without interrupts vs. 11,808 with 119 interrupts), even though our most frequent setting already interrupts more often than typical real workloads such as RTOS ticks and motor control loops. This showed us that pollution depends mainly on how much predictor state the handler itself trains, not on how often interrupts arrive. The trivial handler has a single branch that always goes the same way, so it leaves the predictor almost untouched and serves as a low-pollution reference.The heavy handler, next, will be modeled on a realistic interrupt routine (packet receive with a CRC check) to provide the pollution case the designs are meant to reduce.
 
+Rocket never repairs the RAS, and it only repairs the branch history on a misprediction. When an interrupt is taken, the instructions already fetched after the interrupted one have pushed, popped, and shifted the history before they are flushed, and those updates are applied again when they are fetched after MRET. Simply saving the state at the trap saves that error too, so Design 2 also has a version that restores the state as of mepc. On qsort the differences between configs are small, close to the variation caused by where interrupts happen to land, because most of its mispredictions come from data-dependent comparisons and it barely uses the RAS. Dhrystone is call-heavy with predictable branches, so it should show more of the effect.
+
 ## Changes to project plan
 N/A
 
 ## Contributions
 - Ahmed: Implemented check_flag.py and validated the handler-active signal on 116 timer interrupts.
-- Marvin: Added misprediction counters, measured the handler separately from the main program, added a one-line statistics(cycles, mispredictions, interrupt count.. etc) summary(RESULT) printed after each run 
+- Marvin: Added misprediction counters, measured the handler separately from the main program, added a one-line statistics(cycles, mispredictions, interrupt count.. etc) summary(RESULT) printed after each run; implemented Design 2 and check_d2.py, and added the Dhrystone benchmark
 - Salvador: Added check_d1.py, which verifies Design 1 from a simulation log
 
 
