@@ -42,7 +42,7 @@ COMMON  := $(wildcard common/*.c common/*.S) harness.c handlers.c
 HEADERS := $(wildcard common/*.h *.h)
 
 # benchmarks/<name>/*.c, <name>.c at the top of sw/, tests/<name>.c
-BENCHES := qsort
+BENCHES := qsort dhrystone
 TOOLS   := calibrate
 TESTS   := irq_test counter_test
 
