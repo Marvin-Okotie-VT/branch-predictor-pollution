@@ -6,6 +6,4 @@
 - RISC-V GCC: riscv64-unknown-elf-gcc (g2ee5e430018) 12.2.0
 - Benchmarks: course homework programs (qsort and dhrystone), Embench IoT crc32, edn, statemate, slre from Chipyard's software/embench/embench-iot
 - riscv-tests: commit a6ab6ae6008ffc2ea907ea9f6d2b8379583e7d56 (sw/common from benchmarks/common and env/encoding.h; sw/benchmarks from benchmarks/)
-
-
 - Benchmarks: qsort and dhrystone from riscv-tests (above); , commit d9b30cd (GPL-3.0, sw/embench/COPYING)

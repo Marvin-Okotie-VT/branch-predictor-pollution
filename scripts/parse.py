@@ -28,12 +28,15 @@ NAMES = {
     "BPPreserveConfig": "D2 mepc copy",
     "BPSuppressPreserveConfig": "D1+D2",
     "BPSplitConfig": "D3 split",
+    "BPSplitPreserveConfig": "D2+D3",
+    "BPSuppressSplitPreserveConfig": "D1+D2+D3",
 }
 RAW = ["bench", "interval", "interval_cycles", "handler", "irqs", "cycles", "instret",
        "dirmiss", "tgtmiss", "h_cycles", "h_instret", "h_dirmiss", "h_tgtmiss", "check"]
 DERIVED = ["main_cycles", "main_dir", "main_tgt", "slowdown_pct", "extra_dir",
            "extra_dir_per_irq", "extra_tgt", "extra_tgt_per_irq", "h_cycles_per_irq"]
-NOISE = (19, 20, 21)   # averaged as one "~10K cycles" point
+# Neighbouring intervals averaged as one point, to smooth out where the interrupts happen to land
+GROUPS = [((19, 20, 21), "~10K cyc (19-21 ticks)"), ((49, 50, 51), "~25K cyc (49-51 ticks)")]
 
 
 def read_results(sweep):
@@ -79,12 +82,12 @@ def per_irq(runs, bench, intervals, key):
 
 def write_summary(rows, path, sweep):
     order = [c for c in NAMES if c in rows] + sorted(c for c in rows if c not in NAMES)
-    intervals = sorted({r["interval"] for runs in rows.values() for r in runs} - {0} - set(NOISE))
-    has_noise = any(r["interval"] in NOISE for runs in rows.values() for r in runs)
-    cols = [(f"{i} ticks ({i * 500:,} cyc)", (i,)) for i in intervals if i < min(NOISE)]
-    if has_noise:
-        cols.append(("~10K cyc (19-21 ticks)", NOISE))
-    cols += [(f"{i} ticks ({i * 500:,} cyc)", (i,)) for i in intervals if i > max(NOISE)]
+    present = {r["interval"] for runs in rows.values() for r in runs} - {0}
+    groups = [(g, label) for g, label in GROUPS if len(present & set(g)) > 1]
+    grouped = {i for g, _ in groups for i in g}
+    cols = [(f"{i} ticks ({i * 500:,} cyc)", (i,)) for i in present - grouped]
+    cols += [(label, g) for g, label in groups]
+    cols.sort(key=lambda c: c[1][len(c[1]) // 2])   # by interval (a group's middle one)
     benches = sorted({r["bench"] for runs in rows.values() for r in runs})
     total = sum(len(v) for v in rows.values())
     passed = sum(r["check"] == "pass" for v in rows.values() for r in v)
@@ -115,10 +118,11 @@ def write_summary(rows, path, sweep):
             out.append(f"| {NAMES.get(cfg, cfg)} | " + " | ".join(cells) + " |")
         out.append("")
         base = rows.get("BPBaselineConfig", [])
-        band = [r["main_dir"] for r in base if r["bench"] == bench and r["interval"] in NOISE]
-        if band:
-            out += [f"Baseline noise band ({bench}, 19-21 ticks): main direction mispredictions "
-                    f"{min(band):,} to {max(band):,} (spread {max(band) - min(band)}).", ""]
+        for g, _ in GROUPS:
+            band = [r["main_dir"] for r in base if r["bench"] == bench and r["interval"] in g]
+            if len(band) > 1:
+                out += [f"Baseline noise band ({bench}, {g[0]}-{g[-1]} ticks): main direction "
+                        f"mispredictions {min(band):,} to {max(band):,} (spread {max(band) - min(band)}).", ""]
     Path(path).write_text("\n".join(out))
 
 
