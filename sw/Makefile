@@ -36,13 +36,15 @@ HANDLERS  ?= trivial
 CFLAGS  := -DPREALLOCATE=1 -mcmodel=medany -static -std=gnu99 -O2 -ffast-math \
            -fno-common -fno-builtin-printf -fno-tree-loop-distribute-patterns \
            -DINTERVAL_TICKS=$(INTERVAL) $(if $(filter heavy,$(HTAG)),-DHANDLER_HEAVY=1)
+CFLAGS  += -Iembench/support
 LDFLAGS := -static -nostdlib -nostartfiles -lm -lgcc -T common/test.ld -Wl,--no-warn-rwx-segments
 
 COMMON  := $(wildcard common/*.c common/*.S) harness.c handlers.c
 HEADERS := $(wildcard common/*.h *.h)
 
 # benchmarks/<name>/*.c, <name>.c at the top of sw/, tests/<name>.c
-BENCHES := qsort dhrystone
+EMBENCH := crc32 edn statemate slre
+BENCHES := qsort dhrystone $(EMBENCH)
 TOOLS   := calibrate
 TESTS   := irq_test counter_test
 

@@ -23,7 +23,7 @@ set -u
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 : "${CHIPYARD:?CHIPYARD is not set}"
 CONFIGS=${CONFIGS:-"BPBaselineConfig BPSuppressConfig BPPreserveLiveConfig BPPreserveConfig BPSuppressPreserveConfig BPSplitConfig"}
-BENCHES=${BENCHES:-"qsort dhrystone"}
+BENCHES=${BENCHES:-"qsort dhrystone crc32 edn statemate slre"}
 INTERVALS=${INTERVALS:-"0 4 19 20 21 50"}
 HANDLER=${HANDLER:-heavy}
 JOBS=${JOBS:-3}
