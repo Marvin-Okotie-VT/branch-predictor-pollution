@@ -56,3 +56,14 @@ class BPPreserveLiveConfig extends Config(
 class BPSuppressPreserveConfig extends Config(
   new WithIntBP(IntBPParams(suppressTraining = true, preserveHistRAS = true)) ++
   new BPBaselineConfig)
+
+// Designs 2 + 3: the handler uses its own predictor, and the main predictor's history/RAS
+// are restored at MRET to their state at the interrupted instruction (mepc)
+class BPSplitPreserveConfig extends Config(
+  new WithIntBP(IntBPParams(preserveHistRAS = true, handlerBTB = Some(BTBParams()))) ++
+  new BPBaselineConfig)
+
+// Designs 1 + 2 + 3: as above; the handler can't train any BTB/BHT, including its own
+class BPSuppressSplitPreserveConfig extends Config(
+  new WithIntBP(IntBPParams(suppressTraining = true, preserveHistRAS = true, handlerBTB = Some(BTBParams()))) ++
+  new BPBaselineConfig)

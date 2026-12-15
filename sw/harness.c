@@ -10,6 +10,14 @@
 void handler_work(void);   // handlers.c
 #endif
 
+// The interrupt period is read from memory, not built into the instructions, so every
+// interval's binary has the same code at the same addresses and only this data differs.
+#define NEVER_TICKS (1ULL << 40)
+static volatile uint64_t interval_cfg[2] = {
+    INTERVAL_TICKS ? INTERVAL_TICKS : NEVER_TICKS,   // [0] period used to set mtimecmp
+    INTERVAL_TICKS,                                  // [1] value printed in the RESULT line
+};
+
 volatile uint64_t irq_count = 0;
 stats_t stats;
 stats_t h_stats;
@@ -62,7 +70,7 @@ uintptr_t handle_trap(uintptr_t cause, uintptr_t epc, uintptr_t regs[32])
 #if HANDLER_HEAVY
     handler_work();
 #endif
-    MTIMECMP0 += INTERVAL_TICKS;          // next deadline; also clears the pending bit
+    MTIMECMP0 += interval_cfg[0];         // next deadline; also clears the pending bit
     irq_count++;
 
     stats_read(&t1);
@@ -72,11 +80,9 @@ uintptr_t handle_trap(uintptr_t cause, uintptr_t epc, uintptr_t regs[32])
 
 void timer_start(void)
 {
-#if INTERVAL_TICKS > 0
-    MTIMECMP0 = MTIME + INTERVAL_TICKS;   // first deadline, written before enabling
+    MTIMECMP0 = MTIME + interval_cfg[0];  // first deadline, written before enabling
     set_csr(mie, MIP_MTIP);               // allow the machine timer interrupt
     set_csr(mstatus, MSTATUS_MIE);        // global machine-mode interrupt enable
-#endif
 }
 
 void timer_stop(void)
@@ -90,8 +96,8 @@ void print_result(const char *bench, int ok)
     printf("RESULT bench=%s interval=%lu interval_cycles=%lu handler=%s irqs=%lu "
            "cycles=%lu instret=%lu dirmiss=%lu tgtmiss=%lu "
            "h_cycles=%lu h_instret=%lu h_dirmiss=%lu h_tgtmiss=%lu check=%s\n",
-           bench, (unsigned long)INTERVAL_TICKS,
-           (unsigned long)INTERVAL_TICKS * CYCLES_PER_TICK, HANDLER_NAME,
+           bench, (unsigned long)interval_cfg[1],
+           (unsigned long)interval_cfg[1] * CYCLES_PER_TICK, HANDLER_NAME,
            (unsigned long)irq_count,
            (unsigned long)stats.cycles, (unsigned long)stats.instret,
            (unsigned long)stats.dirmiss, (unsigned long)stats.tgtmiss,

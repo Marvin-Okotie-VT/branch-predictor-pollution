@@ -21,9 +21,7 @@
 #define HANDLER_HEAVY 0
 #endif
 
-#if INTERVAL_TICKS == 0
-#define HANDLER_NAME "none"
-#elif HANDLER_HEAVY
+#if HANDLER_HEAVY
 #define HANDLER_NAME "heavy"
 #else
 #define HANDLER_NAME "trivial"

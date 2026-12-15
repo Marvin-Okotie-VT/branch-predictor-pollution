@@ -56,7 +56,7 @@ done
 # 3. Runs, JOBS at a time
 run_one() {
   local cfg=$1 bench=$2 i=$3 tag flags=""
-  if [ "$i" = 0 ]; then tag=none; else tag=$HANDLER; fi
+  tag=$HANDLER
   local name=${bench}_i${i}_${tag}
   case $cfg in *Preserve*) flags="+intbp_d2=1" ;; esac
   mkdir -p "$SWEEP/$cfg"

@@ -285,6 +285,11 @@ class FrontendModule(outer: Frontend) extends LazyModuleImp(outer)
 
         shared.resp := Mux(lookupOwner, handler.io.resp, btb.io.resp)
         shared.ras_head := Mux(frontendOwner, handler.io.ras_head, btb.io.ras_head)
+        // Design 2 acts on the main bank only (wired below). The handlers bank never saves or
+        // restores, and the Design 2 fields of the shared wire are unused.
+        handler.io.histRAS.foreach(c => c := 0.U.asTypeOf(c))
+        shared.histRAS.foreach(_ := DontCare)
+        shared.histRASLive.foreach(_ := DontCare)
         shared
     }
 
@@ -300,7 +305,7 @@ class FrontendModule(outer: Frontend) extends LazyModuleImp(outer)
 
 
     if (rocketParams.intBP.preserveHistRAS) {
-      require(rocketParams.intBP.handlerBTB.isEmpty, "Design 2 should be seperate from Design 3")
+      // require(rocketParams.intBP.handlerBTB.isEmpty, "Design 2 should be seperate from Design 3") //Removed to allow D2+D3 and D1+D2+D3 configs
       btb.io.histRAS.get := io.cpu.histRAS.get
       // Each packet records the state just before its push/pop/advance
       btb.io.histRASLive.foreach { live =>
