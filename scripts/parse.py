@@ -11,8 +11,11 @@
 #   h_cycles h_instret h_dirmiss h_tgtmiss check        from the RESULT line
 #   main_cycles, main_dir, main_tgt     totals minus the handler's share (trap entry/exit in
 #                                       crt.S stays in main, the same for every config)
-#   slowdown_pct        main_cycles vs the same config's interval-0 run of that benchmark
-#   extra_dir, extra_tgt                main mispredictions minus that interval-0 run's
+#   slowdown_pct        main_cycles vs the BASELINE's interval-0 run of that benchmark
+#   extra_dir, extra_tgt                main mispredictions minus that baseline interval-0 run's
+#                       (one common reference for every config: the designs only act during
+#                       interrupts, and a config's own interval-0 run differs from the baseline
+#                       only through the boot ROM's single interrupt before the program starts)
 #   extra_dir_per_irq, extra_tgt_per_irq
 #   h_cycles_per_irq
 
@@ -54,8 +57,12 @@ def read_results(sweep):
 
 
 def derive(rows):
+    for runs in rows.values():
+        for r in runs:
+            r["main_dir"] = r["dirmiss"] - r["h_dirmiss"]
+            r["main_tgt"] = r["tgtmiss"] - r["h_tgtmiss"]
+    ref = {r["bench"]: r for r in rows.get("BPBaselineConfig", []) if r["interval"] == 0}
     for cfg, runs in rows.items():
-        ref = {r["bench"]: r for r in runs if r["interval"] == 0}
         for r in runs:
             r["main_cycles"] = r["cycles"] - r["h_cycles"]
             r["main_dir"] = r["dirmiss"] - r["h_dirmiss"]
@@ -94,8 +101,8 @@ def write_summary(rows, path, sweep):
 
     out = [f"# Preliminary results ({Path(sweep).name})", "",
            f"Runs: {total}, check=pass: {passed}. Heavy handler. Values are extra main-program "
-           "mispredictions per interrupt (main = total - handler), relative to the same "
-           "config's no-interrupt run. Lower is better. Slowdown is main-program cycles vs the "
+           "mispredictions per interrupt (main = total - handler), relative to the baseline's "
+           "no-interrupt run (the same reference for every config). Lower is better. Slowdown is main-program cycles vs the "
            "no-interrupt run, so it includes trap entry/exit overhead.", ""]
     for bench in benches:
         for title, key in (("Extra direction mispredictions per interrupt", "extra_dir"),
